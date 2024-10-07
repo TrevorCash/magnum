@@ -272,8 +272,6 @@ endif()
 # GLFW application
 if(MAGNUM_WITH_GLFWAPPLICATION)
 
-    get_target_property(incdir glfw INTERFACE_INCLUDE_DIRECTORIES)
-    message("incdir is ${incdir}")
 
     find_package(glfw3 CONFIG)
     if(NOT glfw3_FOUND)
@@ -281,8 +279,9 @@ if(MAGNUM_WITH_GLFWAPPLICATION)
     endif()
 
     get_target_property(incdir glfw INTERFACE_INCLUDE_DIRECTORIES)
-    message("incdir_post is ${incdir}")
+    message("glfw_INTERFACE_INCLUDE_DIRECTORIES is ${incdir}")
 
+    message("glfw_INCLUDE_DIRS_RELEASE is ${glfw_INCLUDE_DIRS_RELEASE}")
     message("glfw_INCLUDE_DIRS_DEBUG is ${glfw_INCLUDE_DIRS_DEBUG}")
     message("glfw3_INCLUDE_DIR is ${glfw3_INCLUDE_DIR}")
 
