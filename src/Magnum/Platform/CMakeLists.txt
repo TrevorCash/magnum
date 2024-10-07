@@ -282,9 +282,8 @@ if(MAGNUM_WITH_GLFWAPPLICATION)
     message("glfw_INTERFACE_INCLUDE_DIRECTORIES is ${incdir}")
 
     message("glfw_INCLUDE_DIRS_RELEASE is ${glfw_INCLUDE_DIRS_RELEASE}")
-    message("glfw_INCLUDE_DIRS_DEBUG is ${glfw_INCLUDE_DIRS_DEBUG}")
     message("glfw3_INCLUDE_DIR is ${glfw3_INCLUDE_DIR}")
-    message("glfw_PACKAGE_FOLDER_DEBUG is ${glfw_PACKAGE_FOLDER_DEBUG}")
+    message("glfw_PACKAGE_FOLDER_RELEASE is ${glfw_PACKAGE_FOLDER_RELEASE}")
     
     set(MagnumGlfwApplication_SRCS
         $<TARGET_OBJECTS:MagnumPlatformObjects>
