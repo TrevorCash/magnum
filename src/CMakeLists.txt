@@ -48,5 +48,3 @@ set(MAGNUM_INCLUDE_DIR ${CMAKE_CURRENT_SOURCE_DIR} CACHE INTERNAL "" FORCE)
 
 add_subdirectory(debuggers)
 
-get_target_property(incdir glfw INTERFACE_INCLUDE_DIRECTORIES)
-message("glfw_INTERFACE_INCLUDE_DIRECTORIES post is ${incdir}")

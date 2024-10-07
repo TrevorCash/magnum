@@ -315,3 +315,7 @@ endif()
 # Magnum library target alias and configure file for superprojects
 add_library(Magnum::Magnum ALIAS Magnum)
 set(_MAGNUM_CONFIGURE_FILE ${CMAKE_CURRENT_BINARY_DIR}/configure.h CACHE INTERNAL "" FORCE)
+
+
+get_target_property(incdir glfw INTERFACE_INCLUDE_DIRECTORIES)
+message("glfw_INTERFACE_INCLUDE_DIRECTORIES post is ${incdir}")
