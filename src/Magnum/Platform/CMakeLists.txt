@@ -1059,5 +1059,3 @@ if(MAGNUM_BUILD_TESTS)
     add_subdirectory(Test ${EXCLUDE_FROM_ALL_IF_TEST_TARGET})
 endif()
 
-get_target_property(incdir glfw INTERFACE_INCLUDE_DIRECTORIES)
-message("glfw_INTERFACE_INCLUDE_DIRECTORIES post is ${incdir}")
