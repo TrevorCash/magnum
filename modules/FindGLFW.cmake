@@ -43,7 +43,6 @@
 #   DEALINGS IN THE SOFTWARE.
 #
 
-message(SEND_ERROR "using FindGLFW..." ${CMAKE_CURRENT_LIST_FILE}:${CMAKE_CURRENT_LIST_LINE})
 
 # GLFW installs cmake package config files which handles dependencies in case
 # GLFW is built statically. Try to find first, quietly, so it doesn't print

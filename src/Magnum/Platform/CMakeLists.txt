@@ -271,13 +271,22 @@ endif()
 
 # GLFW application
 if(MAGNUM_WITH_GLFWAPPLICATION)
+
+    get_target_property(incdir glfw INTERFACE_INCLUDE_DIRECTORIES)
+    message("incdir is ${incdir}")
+
     find_package(glfw3 CONFIG)
     if(NOT glfw3_FOUND)
         message(FATAL_ERROR "GLFW library, required by GlfwApplication, was not found. Set MAGNUM_WITH_GLFWAPPLICATION to OFF to skip building it.")
     endif()
 
     get_target_property(incdir glfw INTERFACE_INCLUDE_DIRECTORIES)
-    message("incdir is ${incdir}")
+    message("incdir_post is ${incdir}")
+
+    message("glfw_INCLUDE_DIRS_DEBUG is ${glfw_INCLUDE_DIRS_DEBUG}")
+    message("glfw3_INCLUDE_DIR is ${glfw3_INCLUDE_DIR}")
+
+    
     set(MagnumGlfwApplication_SRCS
         $<TARGET_OBJECTS:MagnumPlatformObjects>
         GlfwApplication.cpp)
