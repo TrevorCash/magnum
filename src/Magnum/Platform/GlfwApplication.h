@@ -514,8 +514,9 @@ class GlfwApplication {
          * @brief Swap buffers
          *
          * Paints currently rendered framebuffer on screen.
+         * TODO: checking the window seems to be nessecary on linux
          */
-        void swapBuffers() { glfwSwapBuffers(_window); }
+        void swapBuffers() { if(_window != nullptr) glfwSwapBuffers(_window); }
 
         /**
          * @brief Set swap interval
