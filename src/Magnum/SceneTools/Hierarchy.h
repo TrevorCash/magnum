@@ -4,7 +4,8 @@
     This file is part of Magnum.
 
     Copyright © 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019,
-                2020, 2021, 2022, 2023 Vladimír Vondruš <mosra@centrum.cz>
+                2020, 2021, 2022, 2023, 2024, 2025
+              Vladimír Vondruš <mosra@centrum.cz>
 
     Permission is hereby granted, free of charge, to any person obtaining a
     copy of this software and associated documentation files (the "Software"),
@@ -115,7 +116,7 @@ having no cycles (i.e., every node listed just once) and not being sparse
 MAGNUM_SCENETOOLS_EXPORT Containers::Array<Containers::Pair<UnsignedInt, UnsignedInt>> childrenDepthFirst(const Trade::SceneData& scene);
 
 /**
-@brief Retrieve childrem in a depth-first order into a pre-allocated view
+@brief Retrieve children in a depth-first order into a pre-allocated view
 @m_since_latest
 
 Like @ref childrenDepthFirst(), but puts the result into @p mappingDestination
@@ -229,7 +230,7 @@ MAGNUM_SCENETOOLS_EXPORT void absoluteFieldTransformations2DInto(const Trade::Sc
 #endif
 
 /**
-@brief Calculate absolute 2D transformations for given field
+@brief Calculate absolute 3D transformations for given field
 @m_since_latest
 
 For all entries of given field in @p scene returns an absolute transformation

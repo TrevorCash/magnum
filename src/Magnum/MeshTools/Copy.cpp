@@ -2,7 +2,8 @@
     This file is part of Magnum.
 
     Copyright © 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019,
-                2020, 2021, 2022, 2023 Vladimír Vondruš <mosra@centrum.cz>
+                2020, 2021, 2022, 2023, 2024, 2025
+              Vladimír Vondruš <mosra@centrum.cz>
 
     Permission is hereby granted, free of charge, to any person obtaining a
     copy of this software and associated documentation files (the "Software"),
@@ -140,9 +141,9 @@ Trade::MeshData copy(Trade::MeshData&& mesh) {
         a default deleter, but would need to pay attention to not copy items
         to themselves and such */
     } else {
-        /* Using DefaultInit so the array has a default deleter and isn't
+        /* Using ValueInit so the array has a default deleter and isn't
            problematic to use in plugins */
-        attributeData = Containers::Array<Trade::MeshAttributeData>{DefaultInit, originalAttributeData.size()};
+        attributeData = Containers::Array<Trade::MeshAttributeData>{ValueInit, originalAttributeData.size()};
         for(std::size_t i = 0; i != originalAttributeData.size(); ++i) {
             const Trade::MeshAttributeData& originalAttribute = originalAttributeData[i];
 

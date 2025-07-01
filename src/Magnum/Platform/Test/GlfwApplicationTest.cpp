@@ -2,7 +2,8 @@
     This file is part of Magnum.
 
     Copyright © 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019,
-                2020, 2021, 2022, 2023 Vladimír Vondruš <mosra@centrum.cz>
+                2020, 2021, 2022, 2023, 2024, 2025
+              Vladimír Vondruš <mosra@centrum.cz>
 
     Permission is hereby granted, free of charge, to any person obtaining a
     copy of this software and associated documentation files (the "Software"),
@@ -23,24 +24,44 @@
     DEALINGS IN THE SOFTWARE.
 */
 
+#include <Corrade/Containers/EnumSet.hpp>
 #include <Corrade/Containers/Optional.h>
 #include <Corrade/PluginManager/Manager.h>
 #include <Corrade/Utility/Arguments.h>
 #include <Corrade/Utility/Resource.h>
 
 #include "Magnum/ImageView.h"
+#include "Magnum/Math/Time.h"
 #include "Magnum/Math/ConfigurationValue.h"
 #include "Magnum/Platform/GlfwApplication.h"
 #include "Magnum/Trade/AbstractImporter.h"
 #include "Magnum/Trade/ImageData.h"
 
-namespace Magnum { namespace Platform { namespace Test { namespace {
+namespace Magnum { namespace Platform {
 
-Debug& operator<<(Debug& debug, const Application::KeyEvent::Key value) {
+/* These cannot be in an anonymous namespace as enumSetDebugOutput() / Key
+   below wouldn't be able to pick them up */
+
+static Debug& operator<<(Debug& debug, Application::Modifier value) {
+    debug << "Modifier" << Debug::nospace;
+
+    switch(value) {
+        #define _c(value) case Application::Modifier::value: return debug << "::" #value;
+        _c(Shift)
+        _c(Ctrl)
+        _c(Alt)
+        _c(Super)
+        #undef _c
+    }
+
+    return debug << "(" << Debug::nospace << UnsignedInt(value) << Debug::nospace << ")";
+}
+
+static Debug& operator<<(Debug& debug, const Application::Key value) {
     debug << "Key" << Debug::nospace;
 
     switch(value) {
-        #define _c(value) case Application::KeyEvent::Key::value: return debug << "::" #value;
+        #define _c(value) case Application::Key::value: return debug << "::" #value;
         _c(Unknown)
         _c(LeftShift)
         _c(RightShift)
@@ -157,18 +178,118 @@ Debug& operator<<(Debug& debug, const Application::KeyEvent::Key value) {
     return debug << "(" << Debug::nospace << UnsignedInt(value) << Debug::nospace << ")";
 }
 
+static Debug& operator<<(Debug& debug, Application::Pointer value) {
+    debug << "Pointer" << Debug::nospace;
+
+    switch(value) {
+        #define _c(value) case Application::Pointer::value: return debug << "::" #value;
+        _c(MouseLeft)
+        _c(MouseMiddle)
+        _c(MouseRight)
+        _c(MouseButton4)
+        _c(MouseButton5)
+        _c(MouseButton6)
+        _c(MouseButton7)
+        _c(MouseButton8)
+        #undef _c
+    }
+
+    return debug << "(" << Debug::nospace << UnsignedInt(value) << Debug::nospace << ")";
+}
+
+#ifdef MAGNUM_BUILD_DEPRECATED
+CORRADE_IGNORE_DEPRECATED_PUSH
+CORRADE_UNUSED static Debug& operator<<(Debug& debug, Application::MouseMoveEvent::Button value) {
+    debug << "Button" << Debug::nospace;
+
+    switch(value) {
+        #define _c(value) case Application::MouseMoveEvent::Button::value: return debug << "::" #value;
+        _c(Left)
+        _c(Middle)
+        _c(Right)
+        #undef _c
+    }
+
+    return debug << "(" << Debug::nospace << UnsignedInt(value) << Debug::nospace << ")";
+}
+CORRADE_IGNORE_DEPRECATED_POP
+#endif
+
+namespace Test { namespace {
+
+Debug& operator<<(Debug& debug, Application::Modifiers value) {
+    return Containers::enumSetDebugOutput(debug, value, "Modifiers{}", {
+        Application::Modifier::Shift,
+        Application::Modifier::Ctrl,
+        Application::Modifier::Alt,
+        Application::Modifier::Super
+    });
+}
+
+Debug& operator<<(Debug& debug, Application::Pointers value) {
+    return Containers::enumSetDebugOutput(debug, value, "Pointers{}", {
+        Application::Pointer::MouseLeft,
+        Application::Pointer::MouseMiddle,
+        Application::Pointer::MouseRight,
+        Application::Pointer::MouseButton4,
+        Application::Pointer::MouseButton5,
+        Application::Pointer::MouseButton6,
+        Application::Pointer::MouseButton7,
+        Application::Pointer::MouseButton8,
+    });
+}
+
+#ifdef MAGNUM_BUILD_DEPRECATED
+CORRADE_IGNORE_DEPRECATED_PUSH
+CORRADE_UNUSED Debug& operator<<(Debug& debug, Application::MouseEvent::Button value) {
+    debug << "Button" << Debug::nospace;
+
+    switch(value) {
+        #define _c(value) case Application::MouseEvent::Button::value: return debug << "::" #value;
+        _c(Left)
+        _c(Middle)
+        _c(Right)
+        _c(Button4)
+        _c(Button5)
+        _c(Button6)
+        _c(Button7)
+        _c(Button8)
+        #undef _c
+    }
+
+    return debug << "(" << Debug::nospace << UnsignedInt(value) << Debug::nospace << ")";
+}
+
+CORRADE_UNUSED Debug& operator<<(Debug& debug, Application::MouseMoveEvent::Buttons value) {
+    return Containers::enumSetDebugOutput(debug, value, "Buttons{}", {
+        Application::MouseMoveEvent::Button::Left,
+        Application::MouseMoveEvent::Button::Middle,
+        Application::MouseMoveEvent::Button::Right,
+    });
+}
+CORRADE_IGNORE_DEPRECATED_POP
+#endif
+
 using namespace Containers::Literals;
+using namespace Math::Literals;
 
 struct GlfwApplicationTest: Platform::Application {
     explicit GlfwApplicationTest(const Arguments& arguments);
 
     /* For testing HiDPI resize events */
     void viewportEvent(ViewportEvent& event) override {
-        Debug{} << "viewport event" << event.windowSize()
+        Debug{} << "viewport:" << event.windowSize()
             #ifdef MAGNUM_TARGET_GL
             << event.framebufferSize()
             #endif
             << event.dpiScaling();
+    }
+
+    void focusEvent(FocusEvent&) override {
+        Debug{} << "window focused";
+    }
+    void blurEvent(FocusEvent&) override {
+        Debug{} << "window blurred";
     }
 
     void exitEvent(ExitEvent& event) override {
@@ -177,63 +298,120 @@ struct GlfwApplicationTest: Platform::Application {
     }
 
     void drawEvent() override {
-        Debug{} << "draw event";
+        Debug{} << "draw";
         swapBuffers();
+
+        /* Invalid keys are tested in the constructor */
+        if(isKeyPressed(Key::M))
+            Debug{} << Key::M << "is pressed";
+
+        if(_redraw)
+            redraw();
     }
 
     void keyPressEvent(KeyEvent& event) override {
-        Debug{} << "key press event:" << event.key() << int(event.key())
-            #if GLFW_VERSION_MAJOR*100 + GLFW_VERSION_MINOR >= 302
-            << event.keyName()
+        Debug{} << "key press:" << event.key() << int(event.key()) << event.keyName() << "scancode:" << event.scanCode() << event.modifiers()
+            #if GLFW_VERSION_MAJOR*100 + GLFW_VERSION_MINOR >= 303
+            << "converted:" << keyToScanCode(event.key())
             #endif
             ;
 
-        if(event.key() == KeyEvent::Key::F1) {
+        if(event.key() == Key::F1) {
             Debug{} << "starting text input";
             startTextInput();
-        } else if(event.key() == KeyEvent::Key::Esc) {
+        } else if(event.key() == Key::F2) {
+            _redraw = !_redraw;
+            Debug{} << "redrawing" << (_redraw ? "enabled" : "disabled");
+            if(_redraw) redraw();
+        } else if(event.key() == Key::V && !event.modifiers()) {
+            _vsync = !_vsync;
+            Debug{} << "vsync" << (_vsync? "on" : "off");
+            setSwapInterval(_vsync ? 1 : 0);
+        } else if(event.key() == Key::C && event.modifiers() == Modifier::Ctrl) {
+            Debug{} << "Setting clipboard contents";
+            setClipboardText("this text shouldn't have an exclamation at the end!!"_s.exceptSuffix(2));
+        } else if(event.key() == Key::V && event.modifiers() == Modifier::Ctrl) {
+            Debug{} << "Clipboard contents:" << clipboardText();
+        } else if(event.key() == Key::Esc) {
             Debug{} << "stopping text input";
             stopTextInput();
-        } else if(event.key() == KeyEvent::Key::T) {
+        } else if(event.key() == Key::T) {
             Debug{} << "setting window title";
             setWindowTitle("This is a UTF-8 Window Title™ and it should have no exclamation mark!!"_s.exceptSuffix(2));
-        } else if(event.key() == KeyEvent::Key::S) {
+        } else if(event.key() == Key::S) {
             Debug{} << "setting window size, which should trigger a viewport event";
             setWindowSize(Vector2i{300, 200});
-        }
-        #if GLFW_VERSION_MAJOR*100 + GLFW_VERSION_MINOR >= 302
-        else if(event.key() == KeyEvent::Key::W) {
+        } else if(event.key() == Key::W) {
             Debug{} << "setting max window size, which should trigger a viewport event if the size changes";
             setMaxWindowSize(Vector2i{700, 500});
-        }
-        #endif
-        else if(event.key() == KeyEvent::Key::H) {
+        } else if(event.key() == Key::H) {
             Debug{} << "toggling hand cursor";
             setCursor(cursor() == Cursor::Arrow ? Cursor::Hand : Cursor::Arrow);
-        } else if(event.key() == KeyEvent::Key::L) {
+        } else if(event.key() == Key::L) {
             Debug{} << "toggling locked mouse";
             setCursor(cursor() == Cursor::Arrow ? Cursor::HiddenLocked : Cursor::Arrow);
-        } else if(event.key() == KeyEvent::Key::X) {
+        } else if(event.key() == Key::X) {
             Debug{} << "requesting an exit with code 5";
             exit(5);
         }
     }
 
     void keyReleaseEvent(KeyEvent& event) override {
-        Debug{} << "key release event:" << event.key() << int(event.key())
-            #if GLFW_VERSION_MAJOR*100 + GLFW_VERSION_MINOR >= 302
-            << event.keyName()
+        Debug{} << "key release:" << event.key() << int(event.key()) << event.keyName() << "scancode:" << event.scanCode() << event.modifiers()
+            #if GLFW_VERSION_MAJOR*100 + GLFW_VERSION_MINOR >= 303
+            << "converted:" << keyToScanCode(event.key())
             #endif
             ;
     }
 
-    void mouseMoveEvent(MouseMoveEvent& event) override {
-        Debug{} << "mouse move event:" << event.position() << event.relativePosition() << UnsignedInt(event.buttons());
+    /* Set to 0 to test the deprecated mouse events instead */
+    #if 1
+    void pointerPressEvent(PointerEvent& event) override {
+        Debug{} << "pointer press:" << event.pointer() << event.modifiers() << Debug::packed << event.position();
     }
+    void pointerReleaseEvent(PointerEvent& event) override {
+        Debug{} << "pointer release:" << event.pointer() << event.modifiers() << Debug::packed << event.position();
+    }
+    void pointerMoveEvent(PointerMoveEvent& event) override {
+        Debug{} << "pointer move:" << event.pointer() << event.pointers() << event.modifiers() << Debug::packed << event.position() << Debug::packed << event.relativePosition();
+    }
+    void scrollEvent(ScrollEvent& event) override {
+        Debug{} << "scroll:" << event.modifiers() << Debug::packed << event.offset() << Debug::packed << event.position();
+    }
+    #else
+    CORRADE_IGNORE_DEPRECATED_PUSH
+    void mousePressEvent(MouseEvent& event) override {
+        Debug{} << "mouse press:" << event.button() << event.modifiers() << Debug::packed << event.position();
+    }
+    void mouseReleaseEvent(MouseEvent& event) override {
+        Debug{} << "mouse release:" << event.button() << event.modifiers() << Debug::packed << event.position();
+    }
+    void mouseMoveEvent(MouseMoveEvent& event) override {
+        Debug{} << "mouse move:" << event.buttons() << event.modifiers() << Debug::packed << event.position() << Debug::packed << event.relativePosition();
+    }
+    void mouseScrollEvent(MouseScrollEvent& event) override {
+        Debug{} << "mouse scroll:" << event.modifiers() << Debug::packed << event.offset() << Debug::packed << event.position();
+    }
+    CORRADE_IGNORE_DEPRECATED_POP
+    #endif
 
     void textInputEvent(TextInputEvent& event) override {
-        Debug{} << "text input event:" << event.text();
+        Debug{} << "text input:" << event.text();
     }
+
+    /* Uncomment to test the tick event. It should run at given minimal loop
+       period even if not redrawing, it should not run at a different period
+       when redrawing constantly. */
+    #if 0
+    void tickEvent() override {
+        setMinimalLoopPeriod(250.0_msec);
+        Debug{} << "tick event:" << Seconds{glfwGetTime()*1.0_sec};
+    }
+    #endif
+
+    private:
+        bool _redraw = false;
+        bool _vsync = false;
 };
 
 GlfwApplicationTest::GlfwApplicationTest(const Arguments& arguments): Platform::Application{arguments, NoCreate} {
@@ -287,7 +465,6 @@ GlfwApplicationTest::GlfwApplicationTest(const Arguments& arguments): Platform::
         #endif
         << dpiScaling();
 
-    #if GLFW_VERSION_MAJOR*100 + GLFW_VERSION_MINOR >= 302
     Utility::Resource rs{"icons"};
     PluginManager::Manager<Trade::AbstractImporter> manager;
     Containers::Pointer<Trade::AbstractImporter> importer;
@@ -297,9 +474,9 @@ GlfwApplicationTest::GlfwApplicationTest(const Arguments& arguments): Platform::
         importer->openData(rs.getRaw("icon-32.tga")) && (image32 = importer->image2D(0)) &&
         importer->openData(rs.getRaw("icon-64.tga")) && (image64 = importer->image2D(0))) setWindowIcon({*image16, *image32, *image64});
     else Warning{} << "Can't load the plugin / images, not setting window icon";
-    #else
-    Debug{} << "GLFW too old, can't set window icon";
-    #endif
+
+    /* This shouldn't blow up */
+    CORRADE_INTERNAL_ASSERT(!isKeyPressed(Key::Unknown) && !isKeyPressed(Key(0x7fffffff)));
 }
 
 }}}}

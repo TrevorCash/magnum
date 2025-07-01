@@ -2,7 +2,8 @@
     This file is part of Magnum.
 
     Copyright © 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019,
-                2020, 2021, 2022, 2023 Vladimír Vondruš <mosra@centrum.cz>
+                2020, 2021, 2022, 2023, 2024, 2025
+              Vladimír Vondruš <mosra@centrum.cz>
 
     Permission is hereby granted, free of charge, to any person obtaining a
     copy of this software and associated documentation files (the "Software"),
@@ -50,7 +51,7 @@ struct MyApplication: Platform::Application {
     explicit MyApplication(const Arguments& arguments);
 
     void drawEvent() override;
-    void mousePressEvent(MouseEvent& event) override;
+    void pointerPressEvent(PointerEvent& event) override;
 
     SceneGraph::AnimableGroup3D animables;
     Timeline timeline;
@@ -74,9 +75,9 @@ void MyApplication::drawEvent() {
 }
 /* [Animable-usage-timeline] */
 
-void MyApplication::mousePressEvent(MouseEvent& event) {
+void MyApplication::pointerPressEvent(PointerEvent& event) {
 /* [Camera-projectionSize] */
-Vector2 position = (Vector2{event.position()}/Vector2{GL::defaultFramebuffer.viewport().size()}
+Vector2 position = (event.position()/Vector2{framebufferSize()}
     - Vector2{0.5f})*Vector2::yScale(-1.0f)*camera.projectionSize();
 /* [Camera-projectionSize] */
 

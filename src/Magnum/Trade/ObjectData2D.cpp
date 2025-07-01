@@ -2,7 +2,8 @@
     This file is part of Magnum.
 
     Copyright © 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019,
-                2020, 2021, 2022, 2023 Vladimír Vondruš <mosra@centrum.cz>
+                2020, 2021, 2022, 2023, 2024, 2025
+              Vladimír Vondruš <mosra@centrum.cz>
 
     Permission is hereby granted, free of charge, to any person obtaining a
     copy of this software and associated documentation files (the "Software"),
@@ -101,7 +102,6 @@ Matrix3 ObjectData2D::transformation() const {
     return _transformation.matrix;
 }
 
-#ifndef DOXYGEN_GENERATING_OUTPUT
 CORRADE_IGNORE_DEPRECATED_PUSH
 Debug& operator<<(Debug& debug, const ObjectInstanceType2D value) {
     debug << "Trade::ObjectInstanceType2D" << Debug::nospace;
@@ -138,6 +138,5 @@ Debug& operator<<(Debug& debug, const ObjectFlags2D value) {
         ObjectFlag2D::HasTranslationRotationScaling});
 }
 CORRADE_IGNORE_DEPRECATED_POP
-#endif
 
 }}

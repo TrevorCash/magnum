@@ -2,7 +2,8 @@
     This file is part of Magnum.
 
     Copyright © 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019,
-                2020, 2021, 2022, 2023 Vladimír Vondruš <mosra@centrum.cz>
+                2020, 2021, 2022, 2023, 2024, 2025
+              Vladimír Vondruš <mosra@centrum.cz>
     Copyright © 2020 Pablo Escobar <mail@rvrs.in>
 
     Permission is hereby granted, free of charge, to any person obtaining a
@@ -58,7 +59,8 @@ function createMagnumModule(init) {
 
         setStatus: function(message) {
             /* Emscripten calls setStatus("") after a timeout even if the app
-                aborts. That would erase the crash message, so don't allow that */
+               aborts. That would erase the crash message, so don't allow
+               that. */
             if(module.status && module.status.innerHTML != "Oops :(")
                 module.status.innerHTML = message;
         },
@@ -100,7 +102,8 @@ function createMagnumModule(init) {
     /* Let the user-supplied object overwrite all the above */
     Object.assign(module, init);
 
-    /* We can do this here because at this point `module.status` should be correct */
+    /* We can do this here because at this point `module.status` should be
+       correct */
     module.setStatus("Downloading...");
 
     return module;

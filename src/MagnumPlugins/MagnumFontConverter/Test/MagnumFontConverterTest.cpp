@@ -2,7 +2,8 @@
     This file is part of Magnum.
 
     Copyright © 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019,
-                2020, 2021, 2022, 2023 Vladimír Vondruš <mosra@centrum.cz>
+                2020, 2021, 2022, 2023, 2024, 2025
+              Vladimír Vondruš <mosra@centrum.cz>
 
     Permission is hereby granted, free of charge, to any person obtaining a
     copy of this software and associated documentation files (the "Software"),
@@ -23,7 +24,7 @@
     DEALINGS IN THE SOFTWARE.
 */
 
-#include <sstream>
+#include <string> /** @todo remove once AbstractFontConverter is STL-free */
 #include <Corrade/Containers/Optional.h>
 #include <Corrade/Containers/StridedArrayView.h>
 #include <Corrade/Containers/String.h>
@@ -31,7 +32,6 @@
 #include <Corrade/TestSuite/Tester.h>
 #include <Corrade/TestSuite/Compare/File.h>
 #include <Corrade/Utility/Algorithms.h>
-#include <Corrade/Utility/DebugStl.h>
 #include <Corrade/Utility/Path.h>
 
 #include "Magnum/Image.h"
@@ -446,10 +446,10 @@ void MagnumFontConverterTest::exportFontImageProcessingGlyphCacheNoDownload() {
 
     Containers::Pointer<AbstractFontConverter> converter = _fontConverterManager.instantiate("MagnumFontConverter");
 
-    std::ostringstream out;
+    Containers::String out;
     Error redirectError{&out};
     converter->exportFontToFile(font, cache, Utility::Path::join(MAGNUMFONTCONVERTER_TEST_WRITE_DIR, "font"), "Wave");
-    CORRADE_COMPARE(out.str(), "Text::MagnumFontConverter::exportFontToData(): glyph cache has image processing but doesn't support image download\n");
+    CORRADE_COMPARE(out, "Text::MagnumFontConverter::exportFontToData(): glyph cache has image processing but doesn't support image download\n");
 }
 
 void MagnumFontConverterTest::exportFontArrayCache() {
@@ -476,10 +476,10 @@ void MagnumFontConverterTest::exportFontArrayCache() {
 
     Containers::Pointer<AbstractFontConverter> converter = _fontConverterManager.instantiate("MagnumFontConverter");
 
-    std::ostringstream out;
+    Containers::String out;
     Error redirectError{&out};
     converter->exportFontToFile(font, cache, Utility::Path::join(MAGNUMFONTCONVERTER_TEST_WRITE_DIR, "font"), "Wave");
-    CORRADE_COMPARE(out.str(), "Text::MagnumFontConverter::exportFontToData(): exporting array glyph caches is not supported\n");
+    CORRADE_COMPARE(out, "Text::MagnumFontConverter::exportFontToData(): exporting array glyph caches is not supported\n");
 }
 
 void MagnumFontConverterTest::exportFontNotFoundInCache() {
@@ -507,10 +507,10 @@ void MagnumFontConverterTest::exportFontNotFoundInCache() {
 
     Containers::Pointer<AbstractFontConverter> converter = _fontConverterManager.instantiate("MagnumFontConverter");
 
-    std::ostringstream out;
+    Containers::String out;
     Error redirectError{&out};
     converter->exportFontToFile(font1, cache, Utility::Path::join(MAGNUMFONTCONVERTER_TEST_WRITE_DIR, "font"), "Wave");
-    CORRADE_COMPARE(out.str(), "Text::MagnumFontConverter::exportFontToData(): font not found among 2 fonts in passed glyph cache\n");
+    CORRADE_COMPARE(out, "Text::MagnumFontConverter::exportFontToData(): font not found among 2 fonts in passed glyph cache\n");
 }
 
 void MagnumFontConverterTest::exportFontImageConversionFailed() {
@@ -548,10 +548,10 @@ void MagnumFontConverterTest::exportFontImageConversionFailed() {
 
     Containers::Pointer<AbstractFontConverter> converter = _fontConverterManager.instantiate("MagnumFontConverter");
 
-    std::ostringstream out;
+    Containers::String out;
     Error redirectError{&out};
     converter->exportFontToFile(font, cache, Utility::Path::join(MAGNUMFONTCONVERTER_TEST_WRITE_DIR, "font"), "Wave");
-    CORRADE_COMPARE(out.str(),
+    CORRADE_COMPARE(out,
         "Trade::TgaImageConverter::convertToData(): unsupported pixel format PixelFormat::R32F\n"
         "Text::MagnumFontConverter::exportFontToData(): cannot create a TGA image\n");
 }

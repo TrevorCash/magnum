@@ -4,7 +4,8 @@
     This file is part of Magnum.
 
     Copyright © 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019,
-                2020, 2021, 2022, 2023 Vladimír Vondruš <mosra@centrum.cz>
+                2020, 2021, 2022, 2023, 2024, 2025
+              Vladimír Vondruš <mosra@centrum.cz>
 
     Permission is hereby granted, free of charge, to any person obtaining a
     copy of this software and associated documentation files (the "Software"),
@@ -251,7 +252,7 @@ If you have a @ref Trade::MeshData instance that you got for example from
 @ref Trade::AbstractImporter::mesh() or from the @ref Primitives library, the
 simplest possible way is to use @ref MeshTools::compile():
 
-@snippet Trade.cpp MeshData-usage-compile
+@snippet Trade.cpp MeshData-gpu-opengl
 
 This one-liner uploads the data and configures the mesh for all attributes
 known by Magnum that are present in it, making it suitable to be drawn by
@@ -852,7 +853,7 @@ class MAGNUM_GL_EXPORT Mesh: public AbstractObject {
          * @brief Add buffer with (interleaved) vertex attributes for use with given shader
          * @return Reference to self (for method chaining)
          *
-         * Parameter @p offset is offset of the array from the beginning,
+         * The @p offset is a byte offset from the beginning of the buffer, the
          * attribute list is combination of @ref Attribute "attribute definitions"
          * (specified in implementation of given shader) and offsets between
          * interleaved attributes.
@@ -910,7 +911,7 @@ class MAGNUM_GL_EXPORT Mesh: public AbstractObject {
         template<class ...T
             #ifndef DOXYGEN_GENERATING_OUTPUT
             /* So it doesn't clash with the DynamicAttribute overload */
-            , class = typename std::enable_if<!Implementation::IsDynamicAttribute<T...>::value>::type
+            , typename std::enable_if<!Implementation::IsDynamicAttribute<T...>::value, int>::type = 0
             #endif
         > Mesh& addVertexBuffer(Buffer& buffer, GLintptr offset, const T&... attributes) {
             addVertexBufferInternal(buffer, offset, strideOfInterleaved(attributes...), 0, attributes...);
@@ -951,9 +952,9 @@ class MAGNUM_GL_EXPORT Mesh: public AbstractObject {
         template<class ...T
             #ifndef DOXYGEN_GENERATING_OUTPUT
             /* So it doesn't clash with the DynamicAttribute overload */
-            , class = typename std::enable_if<!Implementation::IsDynamicAttribute<T...>::value>::type
+            , typename std::enable_if<!Implementation::IsDynamicAttribute<T...>::value, int>::type = 0
             #endif
-        > inline Mesh& addVertexBufferInstanced(Buffer& buffer, UnsignedInt divisor, GLintptr offset, const T&... attributes) {
+        > Mesh& addVertexBufferInstanced(Buffer& buffer, UnsignedInt divisor, GLintptr offset, const T&... attributes) {
             addVertexBufferInternal(buffer, offset, strideOfInterleaved(attributes...), divisor, attributes...);
             return *this;
         }
@@ -995,9 +996,9 @@ class MAGNUM_GL_EXPORT Mesh: public AbstractObject {
         template<class ...T
             #ifndef DOXYGEN_GENERATING_OUTPUT
             /* So it doesn't clash with the DynamicAttribute overload */
-            , class = typename std::enable_if<!Implementation::IsDynamicAttribute<T...>::value>::type
+            , typename std::enable_if<!Implementation::IsDynamicAttribute<T...>::value, int>::type = 0
             #endif
-        > inline Mesh& addVertexBuffer(Buffer&& buffer, GLintptr offset, const T&... attributes) {
+        > Mesh& addVertexBuffer(Buffer&& buffer, GLintptr offset, const T&... attributes) {
             addVertexBuffer<T...>(buffer, offset, attributes...);
             acquireVertexBuffer(Utility::move(buffer));
             return *this;
@@ -1014,9 +1015,9 @@ class MAGNUM_GL_EXPORT Mesh: public AbstractObject {
         template<class ...T
             #ifndef DOXYGEN_GENERATING_OUTPUT
             /* So it doesn't clash with the DynamicAttribute overload */
-            , class = typename std::enable_if<!Implementation::IsDynamicAttribute<T...>::value>::type
+            , typename std::enable_if<!Implementation::IsDynamicAttribute<T...>::value, int>::type = 0
             #endif
-        > inline Mesh& addVertexBufferInstanced(Buffer&& buffer, UnsignedInt divisor, GLintptr offset, const T&... attributes) {
+        > Mesh& addVertexBufferInstanced(Buffer&& buffer, UnsignedInt divisor, GLintptr offset, const T&... attributes) {
             addVertexBufferInstanced<T...>(buffer, divisor, offset, attributes...);
             acquireVertexBuffer(Utility::move(buffer));
             return *this;
@@ -1223,7 +1224,7 @@ class MAGNUM_GL_EXPORT Mesh: public AbstractObject {
         }
         void addVertexBufferInternal(Buffer&, GLintptr, GLsizei, GLuint) {}
 
-        template<UnsignedInt location, class T> void addVertexAttribute(typename std::enable_if<std::is_same<typename Implementation::Attribute<T>::ScalarType, Float>::value, Buffer&>::type buffer, const Attribute<location, T>& attribute, GLintptr offset, GLsizei stride, GLuint divisor) {
+        template<UnsignedInt location, class T, typename std::enable_if<std::is_same<typename Implementation::Attribute<T>::ScalarType, Float>::value, int>::type = 0> void addVertexAttribute(Buffer& buffer, const Attribute<location, T>& attribute, GLintptr offset, GLsizei stride, GLuint divisor) {
             for(UnsignedInt i = 0; i != Attribute<location, T>::Vectors; ++i)
                 attributePointerInternal(buffer,
                     location+i,
@@ -1236,7 +1237,7 @@ class MAGNUM_GL_EXPORT Mesh: public AbstractObject {
         }
 
         #ifndef MAGNUM_TARGET_GLES2
-        template<UnsignedInt location, class T> void addVertexAttribute(typename std::enable_if<std::is_integral<typename Implementation::Attribute<T>::ScalarType>::value, Buffer&>::type buffer, const Attribute<location, T>& attribute, GLintptr offset, GLsizei stride, GLuint divisor) {
+        template<UnsignedInt location, class T, typename std::enable_if<std::is_integral<typename Implementation::Attribute<T>::ScalarType>::value, int>::type = 0> void addVertexAttribute(Buffer& buffer, const Attribute<location, T>& attribute, GLintptr offset, GLsizei stride, GLuint divisor) {
             attributePointerInternal(buffer,
                 location,
                 GLint(attribute.components()),
@@ -1248,7 +1249,7 @@ class MAGNUM_GL_EXPORT Mesh: public AbstractObject {
         }
 
         #ifndef MAGNUM_TARGET_GLES
-        template<UnsignedInt location, class T> void addVertexAttribute(typename std::enable_if<std::is_same<typename Implementation::Attribute<T>::ScalarType, Double>::value, Buffer&>::type buffer, const Attribute<location, T>& attribute, GLintptr offset, GLsizei stride, GLuint divisor) {
+        template<UnsignedInt location, class T, typename std::enable_if<std::is_same<typename Implementation::Attribute<T>::ScalarType, Double>::value, int>::type = 0> void addVertexAttribute(Buffer& buffer, const Attribute<location, T>& attribute, GLintptr offset, GLsizei stride, GLuint divisor) {
             for(UnsignedInt i = 0; i != Attribute<location, T>::Vectors; ++i)
                 attributePointerInternal(buffer,
                     location+i,

@@ -2,7 +2,8 @@
     This file is part of Magnum.
 
     Copyright © 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019,
-                2020, 2021, 2022, 2023 Vladimír Vondruš <mosra@centrum.cz>
+                2020, 2021, 2022, 2023, 2024, 2025
+              Vladimír Vondruš <mosra@centrum.cz>
 
     Permission is hereby granted, free of charge, to any person obtaining a
     copy of this software and associated documentation files (the "Software"),
@@ -117,7 +118,6 @@ UnsignedInt meshIndexTypeSize(const MeshIndexType type) {
     CORRADE_ASSERT_UNREACHABLE("GL::meshIndexTypeSize(): invalid type" << type, {});
 }
 
-#ifndef DOXYGEN_GENERATING_OUTPUT
 Debug& operator<<(Debug& debug, const MeshPrimitive value) {
     debug << "GL::MeshPrimitive" << Debug::nospace;
 
@@ -162,7 +162,6 @@ Debug& operator<<(Debug& debug, const MeshIndexType value) {
 
     return debug << "(" << Debug::nospace << Debug::hex << GLenum(value) << Debug::nospace << ")";
 }
-#endif
 
 struct Mesh::AttributeLayout {
     /* Records attribute layout with a non-owning Buffer reference. Used as a
@@ -1178,6 +1177,16 @@ void Mesh::attributePointerImplementationVAODSA(Mesh& self, AttributeLayout&& at
 
     glVertexArrayAttribBinding(self._id, attribute.location, attribute.location);
     CORRADE_INTERNAL_ASSERT(attributeStride != 0);
+    /* Note that this assumes the buffer is already created (glCreateBuffers(),
+       not glBindBuffer()), if empty, otherwise a GL error or a crash later at
+       draw may occur. See MeshGLTest::addEmptyBuffer() for a repro case,
+       especially important in relation to workarounds that disable DSA for
+       buffers but not meshes. In case of "nv-broken-buffer-dsa" DSA is still
+       used for buffer creation so that's fine, in case of
+       "intel-windows-crazy-broken-buffer-dsa" there's also an accompanying
+       "intel-windows-crazy-broken-vao-dsa" that disables VAO DSA code paths as
+       well so that's fine too. Similar case is with
+       glVertexArrayElementBuffer() below. */
     glVertexArrayVertexBuffer(self._id, attribute.location, attribute.buffer.id(), attributeOffset, attributeStride);
 
     if(attribute.divisor)
@@ -1295,6 +1304,16 @@ void Mesh::bindIndexBufferImplementationVAO(Mesh& self, Buffer& buffer) {
 
 #ifndef MAGNUM_TARGET_GLES
 void Mesh::bindIndexBufferImplementationVAODSA(Mesh& self, Buffer& buffer) {
+    /* Note that this assumes the buffer is already created (glCreateBuffers(),
+       not glBindBuffer()), if empty, otherwise a GL error or a crash later at
+       draw may occur. See MeshGLTest::addEmptyBuffer() for a repro case,
+       especially important in relation to workarounds that disable DSA for
+       buffers but not meshes. In case of "nv-broken-buffer-dsa" DSA is still
+       used for buffer creation so that's fine, in case of
+       "intel-windows-crazy-broken-buffer-dsa" there's also an accompanying
+       "intel-windows-crazy-broken-vao-dsa" that disables VAO DSA code paths as
+       well so that's fine too. Similar case is with
+       glVertexArrayVertexBuffer() above. */
     glVertexArrayElementBuffer(self._id, buffer.id());
 }
 #endif

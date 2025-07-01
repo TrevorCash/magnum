@@ -4,7 +4,8 @@
     This file is part of Magnum.
 
     Copyright © 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019,
-                2020, 2021, 2022, 2023 Vladimír Vondruš <mosra@centrum.cz>
+                2020, 2021, 2022, 2023, 2024, 2025
+              Vladimír Vondruš <mosra@centrum.cz>
 
     Permission is hereby granted, free of charge, to any person obtaining a
     copy of this software and associated documentation files (the "Software"),
@@ -26,7 +27,7 @@
 */
 
 /** @file
- * @brief Function @ref Magnum::Primitives::coneSolid(), @ref Magnum::Primitives::coneWireframe()
+ * @brief Enum @ref Magnum::Primitives::ConeFlag, enum set @ref Magnum::Primitives::ConeFlags, function @ref Magnum::Primitives::coneSolid(), @ref Magnum::Primitives::coneWireframe()
  */
 
 #include <Corrade/Containers/EnumSet.h>
@@ -81,10 +82,10 @@ CORRADE_ENUMSET_OPERATORS(ConeFlags)
 
 /**
 @brief Solid 3D cone
-@param rings        Number of (face) rings. Must be larger or equal to
+@param rings        Number of (face) rings. Expected to be larger or equal to
     @cpp 1 @ce.
-@param segments     Number of (face) segments. Must be larger or equal to
-    @cpp 3 @ce.
+@param segments     Number of (face) segments. Expected to be larger or equal
+    to @cpp 3 @ce.
 @param halfLength   Half the cone length
 @param flags        Flags
 
@@ -108,8 +109,8 @@ MAGNUM_PRIMITIVES_EXPORT Trade::MeshData coneSolid(UnsignedInt rings, UnsignedIn
 
 /**
 @brief Wireframe 3D cone
-@param segments     Number of (line) segments. Must be larger or equal to
-    @cpp 4 @ce and multiple of @cpp 4 @ce.
+@param segments     Number of (line) segments. Expected to be larger or equal
+    to @cpp 4 @ce and multiple of @cpp 4 @ce.
 @param halfLength   Half the cone length
 
 Cone of radius @cpp 1.0f @ce along the Y axis, centered at origin.

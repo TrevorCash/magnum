@@ -4,7 +4,8 @@
     This file is part of Magnum.
 
     Copyright © 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019,
-                2020, 2021, 2022, 2023 Vladimír Vondruš <mosra@centrum.cz>
+                2020, 2021, 2022, 2023, 2024, 2025
+              Vladimír Vondruš <mosra@centrum.cz>
 
     Permission is hereby granted, free of charge, to any person obtaining a
     copy of this software and associated documentation files (the "Software"),
@@ -88,6 +89,14 @@ template<std::size_t size, class T> class Matrix: public RectangularMatrix<size,
 
         /** @brief Construct with one value for all elements */
         constexpr explicit Matrix(T value) noexcept: RectangularMatrix<size, size, T>{value} {}
+
+        /** @copydoc RectangularMatrix::RectangularMatrix(const T(&)[cols_][rows_]) */
+        #if !defined(CORRADE_TARGET_GCC) || defined(CORRADE_TARGET_CLANG) || __GNUC__ >= 5
+        template<std::size_t cols_, std::size_t rows_> constexpr explicit Matrix(const T(&data)[cols_][rows_]) noexcept: RectangularMatrix<size, size, T>{data} {}
+        #else
+        /* GCC 4.8 workaround, see the RectangularMatrix base for details */
+        constexpr explicit Matrix(const T(&data)[size][size]) noexcept: RectangularMatrix<size, size, T>{data} {}
+        #endif
 
         /**
          * @brief Construct from a matrix of a different type
@@ -298,7 +307,7 @@ template<std::size_t size, class T> class Matrix: public RectangularMatrix<size,
         Matrix<size, T> transposed() const {
             return RectangularMatrix<size, size, T>::transposed();
         }
-        MAGNUM_RECTANGULARMATRIX_SUBCLASS_IMPLEMENTATION(size, size, Matrix<size, T>)
+        _MAGNUM_RECTANGULARMATRIX_SUBCLASS_IMPLEMENTATION(size, size, Matrix<size, T>)
         #endif
 
     private:
@@ -343,10 +352,10 @@ additional functions for transformations in 3D.
 template<class T> using Matrix4x4 = Matrix<4, T>;
 #endif
 
-MAGNUM_MATRIX_OPERATOR_IMPLEMENTATION(Matrix<size, T>)
+_MAGNUM_MATRIX_OPERATOR_IMPLEMENTATION(Matrix<size, T>)
 
 #ifndef DOXYGEN_GENERATING_OUTPUT
-#define MAGNUM_MATRIX_SUBCLASS_IMPLEMENTATION(size, Type, VectorType)       \
+#define _MAGNUM_MATRIX_SUBCLASS_IMPLEMENTATION(size, Type, VectorType)      \
     VectorType<T>& operator[](std::size_t col) {                            \
         return static_cast<VectorType<T>&>(Matrix<size, T>::operator[](col)); \
     }                                                                       \

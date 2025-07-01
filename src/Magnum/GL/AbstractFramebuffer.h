@@ -4,7 +4,8 @@
     This file is part of Magnum.
 
     Copyright © 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019,
-                2020, 2021, 2022, 2023 Vladimír Vondruš <mosra@centrum.cz>
+                2020, 2021, 2022, 2023, 2024, 2025
+              Vladimír Vondruš <mosra@centrum.cz>
 
     Permission is hereby granted, free of charge, to any person obtaining a
     copy of this software and associated documentation files (the "Software"),
@@ -890,15 +891,23 @@ class MAGNUM_GL_EXPORT AbstractFramebuffer {
         static void MAGNUM_GL_LOCAL copySub3DImplementationDSA(const Range2Di& rectangle, AbstractTexture& texture, Int level, const Vector3i& offset);
         #endif
 
+        #if !(defined(MAGNUM_TARGET_WEBGL) && defined(MAGNUM_TARGET_GLES2))
         static void MAGNUM_GL_LOCAL invalidateImplementationNoOp(AbstractFramebuffer& self, GLsizei, const GLenum*);
         static void MAGNUM_GL_LOCAL invalidateImplementationDefault(AbstractFramebuffer& self, GLsizei count, const GLenum* attachments);
+        #ifndef MAGNUM_TARGET_WEBGL
+        static void MAGNUM_GL_LOCAL invalidateImplementationNVidiaDrawFramebuffer(AbstractFramebuffer& self, GLsizei count, const GLenum* attachments);
+        #endif
         #ifndef MAGNUM_TARGET_GLES
         static void MAGNUM_GL_LOCAL invalidateImplementationDSA(AbstractFramebuffer& self, GLsizei count, const GLenum* attachments);
+        #endif
         #endif
 
         #ifndef MAGNUM_TARGET_GLES2
         static void MAGNUM_GL_LOCAL invalidateImplementationNoOp(AbstractFramebuffer& self, GLsizei, const GLenum*, const Range2Di&);
         static void MAGNUM_GL_LOCAL invalidateImplementationDefault(AbstractFramebuffer& self, GLsizei count, const GLenum* attachments, const Range2Di& rectangle);
+        #ifndef MAGNUM_TARGET_WEBGL
+        static void MAGNUM_GL_LOCAL invalidateImplementationNVidiaDrawFramebuffer(AbstractFramebuffer& self, GLsizei count, const GLenum* attachments, const Range2Di& rectangle);
+        #endif
         #ifndef MAGNUM_TARGET_GLES
         static void MAGNUM_GL_LOCAL invalidateImplementationDSA(AbstractFramebuffer& self, GLsizei count, const GLenum* attachments, const Range2Di& rectangle);
         #endif

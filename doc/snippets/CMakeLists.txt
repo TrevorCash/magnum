@@ -2,7 +2,8 @@
 #   This file is part of Magnum.
 #
 #   Copyright © 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019,
-#               2020, 2021, 2022, 2023 Vladimír Vondruš <mosra@centrum.cz>
+#               2020, 2021, 2022, 2023, 2024, 2025
+#             Vladimír Vondruš <mosra@centrum.cz>
 #
 #   Permission is hereby granted, free of charge, to any person obtaining a
 #   copy of this software and associated documentation files (the "Software"),
@@ -93,7 +94,8 @@ if(MAGNUM_WITH_GL)
         GL.cpp
         MeshTools-gl.cpp
         Shaders-gl.cpp
-        Text-gl.cpp)
+        Text-gl.cpp
+        TextureTools-gl.cpp)
     target_link_libraries(snippets-GL PRIVATE MagnumGL)
     if(CORRADE_TESTSUITE_TEST_TARGET)
         add_dependencies(${CORRADE_TESTSUITE_TEST_TARGET} snippets-GL)

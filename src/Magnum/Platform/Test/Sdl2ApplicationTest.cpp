@@ -2,7 +2,8 @@
     This file is part of Magnum.
 
     Copyright © 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019,
-                2020, 2021, 2022, 2023 Vladimír Vondruš <mosra@centrum.cz>
+                2020, 2021, 2022, 2023, 2024, 2025
+              Vladimír Vondruš <mosra@centrum.cz>
 
     Permission is hereby granted, free of charge, to any person obtaining a
     copy of this software and associated documentation files (the "Software"),
@@ -23,6 +24,7 @@
     DEALINGS IN THE SOFTWARE.
 */
 
+#include <Corrade/Containers/EnumSet.hpp>
 #include <Corrade/Containers/Optional.h>
 #include <Corrade/PluginManager/Manager.h>
 #include <Corrade/Utility/Arguments.h>
@@ -30,6 +32,7 @@
 
 #include "Magnum/ImageView.h"
 #include "Magnum/Math/ConfigurationValue.h"
+#include "Magnum/Math/Time.h"
 #include "Magnum/Platform/Sdl2Application.h"
 #include "Magnum/Trade/AbstractImporter.h"
 #include "Magnum/Trade/ImageData.h"
@@ -45,18 +48,40 @@
 #ifdef CORRADE_TARGET_CLANG_CL
 #pragma clang diagnostic pop
 #endif
+#include <SDL_timer.h>
 
 #ifdef MAGNUM_TARGET_GL
 #include "Magnum/GL/DefaultFramebuffer.h"
 #endif
 
-namespace Magnum { namespace Platform { namespace Test { namespace {
+namespace Magnum { namespace Platform {
 
-Debug& operator<<(Debug& debug, const Application::KeyEvent::Key value) {
+/* These cannot be in an anonymous namespace as enumSetDebugOutput() /
+   Optional<Key> below wouldn't be able to pick them up */
+
+static Debug& operator<<(Debug& debug, Application::Modifier value) {
+    debug << "Modifier" << Debug::nospace;
+
+    switch(value) {
+        #define _c(value) case Application::Modifier::value: return debug << "::" #value;
+        _c(Shift)
+        _c(Ctrl)
+        _c(Alt)
+        _c(Super)
+        _c(AltGr)
+        _c(CapsLock)
+        _c(NumLock)
+        #undef _c
+    }
+
+    return debug << "(" << Debug::nospace << UnsignedInt(value) << Debug::nospace << ")";
+}
+
+static Debug& operator<<(Debug& debug, Application::Key value) {
     debug << "Key" << Debug::nospace;
 
     switch(value) {
-        #define _c(value) case Application::KeyEvent::Key::value: return debug << "::" #value;
+        #define _c(value) case Application::Key::value: return debug << "::" #value;
         _c(Unknown)
         _c(LeftShift)
         _c(RightShift)
@@ -172,7 +197,119 @@ Debug& operator<<(Debug& debug, const Application::KeyEvent::Key value) {
     return debug << "(" << Debug::nospace << UnsignedInt(value) << Debug::nospace << ")";
 }
 
+static Debug& operator<<(Debug& debug, Application::Pointer value) {
+    debug << "Pointer" << Debug::nospace;
+
+    switch(value) {
+        #define _c(value) case Application::Pointer::value: return debug << "::" #value;
+        _c(MouseLeft)
+        _c(MouseMiddle)
+        _c(MouseRight)
+        _c(MouseButton4)
+        _c(MouseButton5)
+        #ifndef CORRADE_TARGET_EMSCRIPTEN
+        _c(Finger)
+        #endif
+        #undef _c
+    }
+
+    return debug << "(" << Debug::nospace << UnsignedInt(value) << Debug::nospace << ")";
+}
+
+#ifdef MAGNUM_BUILD_DEPRECATED
+CORRADE_IGNORE_DEPRECATED_PUSH
+CORRADE_UNUSED static Debug& operator<<(Debug& debug, Application::MouseMoveEvent::Button value) {
+    debug << "Button" << Debug::nospace;
+
+    switch(value) {
+        #define _c(value) case Application::MouseMoveEvent::Button::value: return debug << "::" #value;
+        _c(Left)
+        _c(Middle)
+        _c(Right)
+        _c(X1)
+        _c(X2)
+        #undef _c
+    }
+
+    return debug << "(" << Debug::nospace << UnsignedInt(value) << Debug::nospace << ")";
+}
+CORRADE_IGNORE_DEPRECATED_POP
+#endif
+
+namespace Test { namespace {
+
+static Debug& operator<<(Debug& debug, Application::PointerEventSource value) {
+    debug << "PointerEventSource" << Debug::nospace;
+
+    switch(value) {
+        #define _c(value) case Application::PointerEventSource::value: return debug << "::" #value;
+        _c(Mouse)
+        #ifndef CORRADE_TARGET_EMSCRIPTEN
+        _c(Touch)
+        #endif
+        #undef _c
+    }
+
+    return debug << "(" << Debug::nospace << UnsignedInt(value) << Debug::nospace << ")";
+}
+
+Debug& operator<<(Debug& debug, Application::Modifiers value) {
+    return Containers::enumSetDebugOutput(debug, value, "Modifiers{}", {
+        Application::Modifier::Shift,
+        Application::Modifier::Ctrl,
+        Application::Modifier::Alt,
+        Application::Modifier::Super,
+        Application::Modifier::AltGr,
+        Application::Modifier::CapsLock,
+        Application::Modifier::NumLock,
+    });
+}
+
+Debug& operator<<(Debug& debug, Application::Pointers value) {
+    return Containers::enumSetDebugOutput(debug, value, "Pointers{}", {
+        Application::Pointer::MouseLeft,
+        Application::Pointer::MouseMiddle,
+        Application::Pointer::MouseRight,
+        Application::Pointer::MouseButton4,
+        Application::Pointer::MouseButton5,
+        #ifndef CORRADE_TARGET_EMSCRIPTEN
+        Application::Pointer::Finger,
+        #endif
+    });
+}
+
+#ifdef MAGNUM_BUILD_DEPRECATED
+CORRADE_IGNORE_DEPRECATED_PUSH
+CORRADE_UNUSED Debug& operator<<(Debug& debug, Application::MouseEvent::Button value) {
+    debug << "Button" << Debug::nospace;
+
+    switch(value) {
+        #define _c(value) case Application::MouseEvent::Button::value: return debug << "::" #value;
+        _c(Left)
+        _c(Middle)
+        _c(Right)
+        _c(X1)
+        _c(X2)
+        #undef _c
+    }
+
+    return debug << "(" << Debug::nospace << UnsignedInt(value) << Debug::nospace << ")";
+}
+
+CORRADE_UNUSED Debug& operator<<(Debug& debug, Application::MouseMoveEvent::Buttons value) {
+    return Containers::enumSetDebugOutput(debug, value, "Buttons{}", {
+        Application::MouseMoveEvent::Button::Left,
+        Application::MouseMoveEvent::Button::Middle,
+        Application::MouseMoveEvent::Button::Right,
+        Application::MouseMoveEvent::Button::X1,
+        Application::MouseMoveEvent::Button::X2,
+    });
+}
+CORRADE_IGNORE_DEPRECATED_POP
+#endif
+
 using namespace Containers::Literals;
+using namespace Math::Literals;
 
 struct Sdl2ApplicationTest: Platform::Application {
     explicit Sdl2ApplicationTest(const Arguments& arguments);
@@ -191,74 +328,129 @@ struct Sdl2ApplicationTest: Platform::Application {
             << event.dpiScaling();
     }
 
+    void focusEvent(FocusEvent&) override {
+        Debug{} << "window focused";
+    }
+    void blurEvent(FocusEvent&) override {
+        Debug{} << "window blurred";
+    }
+
     void drawEvent() override {
         Debug{} << "draw event";
         #ifdef MAGNUM_TARGET_GL
         GL::defaultFramebuffer.clear(GL::FramebufferClear::Color);
         #endif
 
+        #ifndef CORRADE_TARGET_EMSCRIPTEN
+        /* Invalid keys are tested in the constructor */
+        if(isKeyPressed(Key::M))
+            Debug{} << Key::M << "is pressed";
+        #endif
+
         swapBuffers();
+
+        if(_redraw)
+            redraw();
     }
 
-    /* For testing event coordinates */
+    /* Set to 0 to test the deprecated mouse events instead */
+    #if 1
+    void pointerPressEvent(PointerEvent& event) override {
+        Debug{} << "pointer press:" << event.source() << event.pointer() << (event.isPrimary() ? "primary" : "secondary") << event.id() << event.modifiers() << Debug::packed << event.position();
+    }
+    void pointerReleaseEvent(PointerEvent& event) override {
+        Debug{} << "pointer release:" << event.source() << event.pointer() << (event.isPrimary() ? "primary" : "secondary") << event.id() << event.modifiers() << Debug::packed << event.position();
+    }
+    void pointerMoveEvent(PointerMoveEvent& event) override {
+        Debug{} << "pointer move:" << event.source() << event.pointer() << event.pointers() << (event.isPrimary() ? "primary" : "secondary") << event.id() << event.modifiers() << Debug::packed << event.position() << Debug::packed << event.relativePosition();
+    }
+    void scrollEvent(ScrollEvent& event) override {
+        Debug{} << "scroll:" << event.modifiers() << Debug::packed << event.offset() << Debug::packed << event.position();
+    }
+    #else
+    CORRADE_IGNORE_DEPRECATED_PUSH
     void mousePressEvent(MouseEvent& event) override {
-        Debug{} << "mouse press event:" << event.position() << Int(event.button());
+        Debug{} << "mouse press:" << event.button() << Debug::packed << event.position() << event.modifiers();
     }
-
     void mouseReleaseEvent(MouseEvent& event) override {
-        Debug{} << "mouse release event:" << event.position() << Int(event.button());
+        Debug{} << "mouse release:" << event.button() << Debug::packed << event.position() << event.modifiers();
     }
-
     void mouseMoveEvent(MouseMoveEvent& event) override {
-        Debug{} << "mouse move event:" << event.position() << event.relativePosition() << Uint32(event.buttons());
+        Debug{} << "mouse move:" << event.buttons() << Debug::packed << event.position() << Debug::packed << event.relativePosition() << event.modifiers();
     }
-
     void mouseScrollEvent(MouseScrollEvent& event) override {
-        Debug{} << "mouse scroll event:" << event.offset() << event.position();
+        Debug{} << "mouse scroll:" << event.modifiers() << Debug::packed << event.offset() << Debug::packed << event.position();
     }
+    CORRADE_IGNORE_DEPRECATED_POP
+    #endif
 
     void keyPressEvent(KeyEvent& event) override {
-        Debug{} << "key press event:" << event.key() << "keycode:" << SDL_Keycode(event.key()) << event.keyName() << "scancode:" << event.event().key.keysym.scancode
+        Debug{} << "key press:" << event.key() << event.keyName() << "scancode:" << event.scanCode()
             #ifndef CORRADE_TARGET_EMSCRIPTEN
-            << SDL_GetScancodeName(event.event().key.keysym.scancode)
+            << event.scanCodeName()
+            #endif
+            << event.modifiers()
+            #if !defined(CORRADE_TARGET_EMSCRIPTEN) || __EMSCRIPTEN_major__*10000 + __EMSCRIPTEN_minor__*100 + __EMSCRIPTEN_tiny__ >= 30125
+            << "converted:"
+            #ifndef CORRADE_TARGET_EMSCRIPTEN
+            << scanCodeToKey(event.scanCode())
+            #endif
+            << keyToScanCode(event.key())
             #endif
             ;
 
-        if(event.key() == KeyEvent::Key::F1) {
+        if(event.key() == Key::F1) {
             Debug{} << "starting text input";
             startTextInput();
-        } else if(event.key() == KeyEvent::Key::Esc) {
+        } else if(event.key() == Key::F2) {
+            _redraw = !_redraw;
+            Debug{} << "redrawing" << (_redraw ? "enabled" : "disabled");
+            if(_redraw) redraw();
+        }
+        #ifndef CORRADE_TARGET_EMSCRIPTEN
+        else if(event.key() == Key::V && !(event.modifiers() & ~(Modifier::CapsLock|Modifier::NumLock))) {
+            _vsync = !_vsync;
+            Debug{} << "vsync" << (_vsync? "on" : "off");
+            setSwapInterval(_vsync ? 1 : 0);
+        } else if(event.key() == Key::C && (event.modifiers() & ~(Modifier::CapsLock|Modifier::NumLock)) == Modifier::Ctrl) {
+            Debug{} << "Setting clipboard contents";
+            setClipboardText("this text shouldn't have an exclamation at the end!!"_s.exceptSuffix(2));
+        } else if(event.key() == Key::V && (event.modifiers() & ~(Modifier::CapsLock|Modifier::NumLock)) == Modifier::Ctrl) {
+            Debug{} << "Clipboard contents:" << clipboardText();
+        }
+        #endif
+        else if(event.key() == Key::Esc) {
             Debug{} << "stopping text input";
             stopTextInput();
-        } else if(event.key() == KeyEvent::Key::T) {
+        } else if(event.key() == Key::T) {
             Debug{} << "setting window title";
             setWindowTitle("This is a UTF-8 Window Title™ and it should have no exclamation mark!!"_s.exceptSuffix(2));
         }
         #ifndef CORRADE_TARGET_EMSCRIPTEN
-        else if(event.key() == KeyEvent::Key::S) {
+        else if(event.key() == Key::S) {
             Debug{} << "setting window size, which should trigger a viewport event";
             setWindowSize(Vector2i{300, 200});
-        } else if(event.key() == KeyEvent::Key::W) {
+        } else if(event.key() == Key::W) {
             Debug{} << "setting max window size, which should trigger a viewport event";
             setMaxWindowSize(Vector2i{700, 500});
         }
         #endif
-        else if(event.key() == KeyEvent::Key::H) {
+        else if(event.key() == Key::H) {
             Debug{} << "toggling hand cursor";
             setCursor(cursor() == Cursor::Arrow ? Cursor::Hand : Cursor::Arrow);
         }
         #ifndef CORRADE_TARGET_EMSCRIPTEN
-        else if(event.key() == KeyEvent::Key::L) {
+        else if(event.key() == Key::L) {
             Debug{} << "toggling locked mouse";
             setCursor(cursor() == Cursor::Arrow ? Cursor::HiddenLocked : Cursor::Arrow);
         }
         #else
-        else if(event.key() == KeyEvent::Key::F) {
+        else if(event.key() == Key::F) {
             Debug{} << "toggling fullscreen";
             setContainerCssClass((_fullscreen ^= true) ? "mn-fullsize" : "");
         }
         #endif
-        else if(event.key() == KeyEvent::Key::X) {
+        else if(event.key() == Key::X) {
             Debug{} << "requesting an exit with code 5";
             exit(5);
         }
@@ -271,9 +463,17 @@ struct Sdl2ApplicationTest: Platform::Application {
     }
 
     void keyReleaseEvent(KeyEvent& event) override {
-        Debug{} << "key release event:" << event.key() << "keycode:" << SDL_Keycode(event.key()) << event.keyName() << "scancode:" << event.event().key.keysym.scancode
+        Debug{} << "key release:" << event.key() << event.keyName() << "scancode:" << event.scanCode()
             #ifndef CORRADE_TARGET_EMSCRIPTEN
-            << SDL_GetScancodeName(event.event().key.keysym.scancode)
+            << event.scanCodeName()
+            #endif
+            << event.modifiers()
+            #if !defined(CORRADE_TARGET_EMSCRIPTEN) || __EMSCRIPTEN_major__*10000 + __EMSCRIPTEN_minor__*100 + __EMSCRIPTEN_tiny__ >= 30125
+            << "converted:"
+            #ifndef CORRADE_TARGET_EMSCRIPTEN
+            << scanCodeToKey(event.scanCode())
+            #endif
+            << keyToScanCode(event.key())
             #endif
             ;
 
@@ -303,10 +503,24 @@ struct Sdl2ApplicationTest: Platform::Application {
         if(event.type == SDL_WINDOWEVENT) d << event.window.event;
     }
 
-    #ifdef CORRADE_TARGET_EMSCRIPTEN
-    private:
-        bool _fullscreen = false;
+    /* Uncomment to test the tick event. It should run at given minimal loop
+       period even if not redrawing, it should not run at a different period
+       when redrawing constantly. */
+    #if 0
+    void tickEvent() override {
+        setMinimalLoopPeriod(250.0_msec);
+        Debug{} << "tick event:" << Seconds{SDL_GetTicks()*1.0_msec};
+    }
     #endif
+
+    private:
+        #ifdef CORRADE_TARGET_EMSCRIPTEN
+        bool _fullscreen = false;
+        #endif
+        bool _redraw = false;
+        #ifndef CORRADE_TARGET_EMSCRIPTEN
+        bool _vsync = false;
+        #endif
 };
 
 Sdl2ApplicationTest::Sdl2ApplicationTest(const Arguments& arguments): Platform::Application{arguments, NoCreate} {
@@ -381,6 +595,11 @@ Sdl2ApplicationTest::Sdl2ApplicationTest(const Arguments& arguments): Platform::
     #else
     Debug{} << "SDL too old, can't set window icon";
     #endif
+    #endif
+
+    #ifndef CORRADE_TARGET_EMSCRIPTEN
+    /* This shouldn't blow up */
+    CORRADE_INTERNAL_ASSERT(!isKeyPressed(Key::Unknown) && !isKeyPressed(Key(0x7fffffff)));
     #endif
 }
 

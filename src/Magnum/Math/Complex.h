@@ -4,7 +4,8 @@
     This file is part of Magnum.
 
     Copyright © 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019,
-                2020, 2021, 2022, 2023 Vladimír Vondruš <mosra@centrum.cz>
+                2020, 2021, 2022, 2023, 2024, 2025
+              Vladimír Vondruš <mosra@centrum.cz>
 
     Permission is hereby granted, free of charge, to any person obtaining a
     copy of this software and associated documentation files (the "Software"),
@@ -211,13 +212,21 @@ template<class T> class Complex {
         }
         #endif
 
-        /** @brief Equality comparison */
+        /**
+         * @brief Equality comparison
+         *
+         * Done using @ref TypeTraits::equals(), i.e. with fuzzy compare.
+         */
         bool operator==(const Complex<T>& other) const {
             return TypeTraits<T>::equals(_real, other._real) &&
                    TypeTraits<T>::equals(_imaginary, other._imaginary);
         }
 
-        /** @brief Non-equality comparison */
+        /**
+         * @brief Non-equality comparison
+         *
+         * Done using @ref TypeTraits::equals(), i.e. with fuzzy compare.
+         */
         bool operator!=(const Complex<T>& other) const {
             return !operator==(other);
         }
@@ -251,12 +260,13 @@ template<class T> class Complex {
         constexpr T imaginary() const { return _imaginary; } /**< @overload */
 
         /**
-         * @brief Convert a complex number to vector
+         * @brief Convert a complex number to a vector
          *
          * @f[
          *      \boldsymbol v = \begin{pmatrix} a \\ b \end{pmatrix}
          * @f]
-         * @see @ref Complex(const Vector2<T>&)
+         * @see @ref Complex(const Vector2<T>&), @ref Quaternion::xyzw(),
+         *      @ref Quaternion::wxyz()
          */
         constexpr explicit operator Vector2<T>() const {
             return {_real, _imaginary};
@@ -531,10 +541,10 @@ template<class T> class Complex {
         }
 
         /**
-         * @brief Rotate a vector with the complex number
+         * @brief Rotate a vector with a complex number
          *
          * @f[
-         *      v' = c v = c (v_x + iv_y)
+         *      \boldsymbol{v'} = c \boldsymbol{v} = c (v_x + iv_y)
          * @f]
          * @see @ref Complex(const Vector2<T>&), @ref operator Vector2<T>(),
          *      @ref Matrix3::transformVector()

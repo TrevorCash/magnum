@@ -2,7 +2,8 @@
     This file is part of Magnum.
 
     Copyright © 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019,
-                2020, 2021, 2022, 2023 Vladimír Vondruš <mosra@centrum.cz>
+                2020, 2021, 2022, 2023, 2024, 2025
+              Vladimír Vondruš <mosra@centrum.cz>
 
     Permission is hereby granted, free of charge, to any person obtaining a
     copy of this software and associated documentation files (the "Software"),
@@ -26,13 +27,11 @@
 #include "FrameProfiler.h"
 
 #include <chrono>
-#include <sstream>
 #include <Corrade/Containers/EnumSet.hpp>
 #include <Corrade/Containers/GrowableArray.h>
 #include <Corrade/Containers/StaticArray.h>
 #include <Corrade/Containers/String.h>
 #include <Corrade/Containers/StringIterable.h>
-#include <Corrade/Containers/StringStl.h> /** @todo drop once Debug is stream-free */
 #include <Corrade/Utility/Format.h>
 
 #include "Magnum/Math/Functions.h"
@@ -100,7 +99,7 @@ FrameProfiler& FrameProfiler::operator=(FrameProfiler&& other) noexcept {
         if(measurement._state == &other) measurement._state = this;
 
     /* And the same the other way to avoid the other instance accidentally
-       affecting out measurements */
+       affecting our measurements */
     for(Measurement& measurement: other._measurements)
         if(measurement._state == this) measurement._state = &other;
 
@@ -138,7 +137,7 @@ void FrameProfiler::enable() {
     _beginFrameCalled = false;
     #endif
     _measuredFrameCount = 0;
-    arrayResize(_data, 0);
+    arrayClear(_data);
 
     /* Wipe out no longer relevant moving sums from all measurements, and
        delayed measurement indices as well (tho for these it's not so
@@ -187,7 +186,7 @@ void FrameProfiler::endFrame() {
     if(++_measuredFrameCount <= _maxFrameCount)
         arrayAppend(_data, NoInit, _measurements.size());
 
-    /* Wrap up measurements for this frame  */
+    /* Wrap up measurements for this frame */
     for(std::size_t i = 0; i != _measurements.size(); ++i) {
         Measurement& measurement = _measurements[i];
         const UnsignedInt measurementDelay = Math::max(1u, measurement._delay);
@@ -382,10 +381,19 @@ void FrameProfiler::printStatisticsInternal(Debug& out) const {
 }
 
 Containers::String FrameProfiler::statistics() const {
-    std::ostringstream out;
-    Debug d{&out, Debug::Flag::NoNewlineAtTheEnd|Debug::Flag::DisableColors};
-    printStatisticsInternal(d);
-    return out.str();
+    Containers::String out;
+    /* While both GCC and Clang do the right thing here and call Debug
+       destructor before the String destructor, causing the printed contents to
+       be correctly flushed, MSVC doesn't, leading to the output being empty.
+       This only seems to be fixed with MSVC 2022 and /permissive-, without the
+       flag it's broken too. No idea what's going on, maybe it's some stupid
+       interaction of return value move elision and the other destructor or
+       whatever. Ugh. */
+    {
+        Debug d{&out, Debug::Flag::NoNewlineAtTheEnd|Debug::Flag::DisableColors};
+        printStatisticsInternal(d);
+    }
+    return out;
 }
 
 void FrameProfiler::printStatistics(const UnsignedInt frequency) const {
@@ -475,7 +483,11 @@ void FrameProfilerGL::setup(const Values values, const UnsignedInt maxFrameCount
         arrayAppend(measurements, InPlaceInit,
             "Frame time"_s, Units::Nanoseconds, UnsignedInt(Containers::arraySize(_state->frameTimeStartFrame)),
             [](void* state, UnsignedInt current) {
-                static_cast<State*>(state)->frameTimeStartFrame[current] = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::high_resolution_clock::now().time_since_epoch()).count();
+                /* Using steady_clock even though it might not be as precise as
+                   high_resolution_clock in order to avoid the delta being
+                   negative between frames, causing an underflow and an assert
+                   similar to what used to happen for PrimitiveClipRatio */
+                static_cast<State*>(state)->frameTimeStartFrame[current] = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
             },
             [](void*, UnsignedInt) {},
             [](void* state, UnsignedInt previous, UnsignedInt current) {
@@ -489,11 +501,15 @@ void FrameProfilerGL::setup(const Values values, const UnsignedInt maxFrameCount
         arrayAppend(measurements, InPlaceInit,
             "CPU duration"_s, Units::Nanoseconds,
             [](void* state) {
-                static_cast<State*>(state)->cpuDurationStartFrame = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::high_resolution_clock::now().time_since_epoch()).count();
+                /* Using steady_clock even though it might not be as precise as
+                   high_resolution_clock in order to avoid the delta being
+                   negative between frames, causing an underflow and an assert
+                   similar to what used to happen for PrimitiveClipRatio */
+                static_cast<State*>(state)->cpuDurationStartFrame = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
             },
             [](void* state) {
                 /* libc++ 10 needs an explicit cast to UnsignedLong */
-                return UnsignedLong(std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::high_resolution_clock::now().time_since_epoch()).count() - static_cast<State*>(state)->cpuDurationStartFrame);
+                return UnsignedLong(std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count() - static_cast<State*>(state)->cpuDurationStartFrame);
             }, _state.get());
         _state->cpuDurationIndex = index++;
     }
@@ -698,17 +714,15 @@ DebugTools::FrameProfilerGL::Value ConfigurationValue<DebugTools::FrameProfilerG
 Containers::String ConfigurationValue<DebugTools::FrameProfilerGL::Values>::toString(const DebugTools::FrameProfilerGL::Values value, ConfigurationValueFlags) {
     Containers::String out;
 
+    /* Create an array of strings where each is non-empty only if given bit is
+       set and then join them together to have just one allocation */
+    const char* names[Containers::arraySize(DebugTools::FrameProfilerGLValueNames)]{};
     for(std::size_t i = 0; i != Containers::arraySize(DebugTools::FrameProfilerGLValueNames); ++i) {
-        const auto bit = DebugTools::FrameProfilerGL::Value(1 << i);
-        if(value & bit) {
-            /** @todo ugh, one allocation per bit, fix when growable String is
-                a thing ... or maybe some "get set bits" utility and then call
-                join just once? */
-            out = " "_s.joinWithoutEmptyParts({out, DebugTools::FrameProfilerGLValueNames[i]});
-        }
+        if(value & DebugTools::FrameProfilerGL::Value(1 << i))
+            names[i] = DebugTools::FrameProfilerGLValueNames[i];
     }
 
-    return out;
+    return " "_s.joinWithoutEmptyParts(names);
 }
 
 DebugTools::FrameProfilerGL::Values ConfigurationValue<DebugTools::FrameProfilerGL::Values>::fromString(const Containers::StringView value, ConfigurationValueFlags) {

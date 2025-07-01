@@ -4,7 +4,8 @@
     This file is part of Magnum.
 
     Copyright © 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019,
-                2020, 2021, 2022, 2023 Vladimír Vondruš <mosra@centrum.cz>
+                2020, 2021, 2022, 2023, 2024, 2025
+              Vladimír Vondruš <mosra@centrum.cz>
     Copyright © 2020 Jonathan Hale <squareys@googlemail.com>
     Copyright © 2022 Vladislav Oleshko <vladislav.oleshko@gmail.com>
 
@@ -27,11 +28,16 @@
     DEALINGS IN THE SOFTWARE.
 */
 
+#ifdef MAGNUM_TARGET_GL
 /** @file
  * @brief Class @ref Magnum::Shaders::PhongGL
  * @m_since_latest
  */
+#endif
 
+#include "Magnum/configure.h"
+
+#ifdef MAGNUM_TARGET_GL
 #include <initializer_list>
 #include <Corrade/Utility/Move.h>
 
@@ -54,6 +60,10 @@ transformation. Use @ref setProjectionMatrix(). @ref setTransformationMatrix(),
 shader.
 
 @image html shaders-phong.png width=256px
+
+@note This class is available only if Magnum is compiled with
+    @ref MAGNUM_TARGET_GL enabled (done by default). See @ref building-features
+    for more information.
 
 @section Shaders-PhongGL-colored Colored rendering
 
@@ -80,6 +90,10 @@ white for enabled textures. Mesh setup with a diffuse and a specular texture:
 Common rendering setup:
 
 @snippet Shaders-gl.cpp PhongGL-usage-texture2
+
+If @ref Flag::TextureArrays is enabled, pass @ref GL::Texture2DArray instances
+instead of @ref GL::Texture2D. By default layer @cpp 0 @ce is used, call
+@ref setTextureLayer() to pick a different texture array layer.
 
 @section Shaders-PhongGL-lights Light specification
 
@@ -308,6 +322,10 @@ buffer setup equivalent to the
 would look like this:
 
 @snippet Shaders-gl.cpp PhongGL-ubo
+
+When uniform buffers with @ref Flag::TextureArrays are used,
+@ref Flag::TextureTransformation has to be enabled as well in order to supply
+the texture layer using @ref TextureTransformationUniform::layer.
 
 For a multidraw workflow enable @ref Flag::MultiDraw (and possibly
 @ref Flag::TextureArrays) and supply desired light, material and draw count via
@@ -2425,5 +2443,8 @@ MAGNUM_SHADERS_EXPORT Debug& operator<<(Debug& debug, PhongGL::Flags value);
 CORRADE_ENUMSET_OPERATORS(PhongGL::Flags)
 
 }}
+#else
+#error this header is available only in the OpenGL build
+#endif
 
 #endif

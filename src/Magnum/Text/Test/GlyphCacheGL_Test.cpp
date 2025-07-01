@@ -2,7 +2,8 @@
     This file is part of Magnum.
 
     Copyright © 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019,
-                2020, 2021, 2022, 2023 Vladimír Vondruš <mosra@centrum.cz>
+                2020, 2021, 2022, 2023, 2024, 2025
+              Vladimír Vondruš <mosra@centrum.cz>
 
     Permission is hereby granted, free of charge, to any person obtaining a
     copy of this software and associated documentation files (the "Software"),
@@ -25,30 +26,49 @@
 
 #include <Corrade/TestSuite/Tester.h>
 
-#include "Magnum/Text/DistanceFieldGlyphCache.h"
+#include "Magnum/Text/GlyphCacheGL.h"
 
 namespace Magnum { namespace Text { namespace Test { namespace {
 
-struct DistanceFieldGlyphCacheTest: TestSuite::Tester {
-    explicit DistanceFieldGlyphCacheTest();
+struct GlyphCacheGL_Test: TestSuite::Tester {
+    explicit GlyphCacheGL_Test();
 
     void constructNoCreate();
+    #ifndef MAGNUM_TARGET_GLES2
+    void constructNoCreateArray();
+    #endif
 };
 
-DistanceFieldGlyphCacheTest::DistanceFieldGlyphCacheTest() {
-    addTests({&DistanceFieldGlyphCacheTest::constructNoCreate});
+GlyphCacheGL_Test::GlyphCacheGL_Test() {
+    addTests({&GlyphCacheGL_Test::constructNoCreate,
+              #ifndef MAGNUM_TARGET_GLES2
+              &GlyphCacheGL_Test::constructNoCreateArray
+              #endif
+              });
 }
 
-void DistanceFieldGlyphCacheTest::constructNoCreate() {
-    DistanceFieldGlyphCache cache{NoCreate};
+void GlyphCacheGL_Test::constructNoCreate() {
+    GlyphCacheGL cache{NoCreate};
 
     /* Shouldn't crash or try to acces GL */
     CORRADE_VERIFY(true);
 
     /* Implicit construction is not allowed */
-    CORRADE_VERIFY(!std::is_convertible<NoCreateT, DistanceFieldGlyphCache>::value);
+    CORRADE_VERIFY(!std::is_convertible<NoCreateT, GlyphCacheGL>::value);
 }
+
+#ifndef MAGNUM_TARGET_GLES2
+void GlyphCacheGL_Test::constructNoCreateArray() {
+    GlyphCacheArrayGL cache{NoCreate};
+
+    /* Shouldn't crash or try to acces GL */
+    CORRADE_VERIFY(true);
+
+    /* Implicit construction is not allowed */
+    CORRADE_VERIFY(!std::is_convertible<NoCreateT, GlyphCacheArrayGL>::value);
+}
+#endif
 
 }}}}
 
-CORRADE_TEST_MAIN(Magnum::Text::Test::DistanceFieldGlyphCacheTest)
+CORRADE_TEST_MAIN(Magnum::Text::Test::GlyphCacheGL_Test)

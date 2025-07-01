@@ -2,7 +2,8 @@
     This file is part of Magnum.
 
     Copyright © 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019,
-                2020, 2021, 2022, 2023 Vladimír Vondruš <mosra@centrum.cz>
+                2020, 2021, 2022, 2023, 2024, 2025
+              Vladimír Vondruš <mosra@centrum.cz>
 
     Permission is hereby granted, free of charge, to any person obtaining a
     copy of this software and associated documentation files (the "Software"),
@@ -1327,7 +1328,7 @@ bool AbstractSceneConverter::addImporterContentsInternal(AbstractImporter& impor
             }
 
             arrayReserve(levels, levelCount);
-            arrayResize(levels, NoInit, 0); /** @todo arrayClear() */
+            arrayClear(levels);
             for(UnsignedInt j = 0; j != levelCount; ++j) {
                 if((flags() & SceneConverterFlag::Verbose) && levelCount != 1)
                     Debug{} << "Trade::AbstractSceneConverter::addImporterContents(): importing mesh" << i << "level" << j << "out of" << levelCount;
@@ -1383,7 +1384,7 @@ bool AbstractSceneConverter::addImporterContentsInternal(AbstractImporter& impor
             }
 
             arrayReserve(levels, levelCount);
-            arrayResize(levels, NoInit, 0); /** @todo arrayClear() */
+            arrayClear(levels);
             for(UnsignedInt j = 0; j != levelCount; ++j) {
                 if((flags() & SceneConverterFlag::Verbose) && levelCount != 1)
                     Debug{} << "Trade::AbstractSceneConverter::addImporterContents(): importing 1D image" << i << "level" << j << "out of" << levelCount;
@@ -1436,7 +1437,7 @@ bool AbstractSceneConverter::addImporterContentsInternal(AbstractImporter& impor
             }
 
             arrayReserve(levels, levelCount);
-            arrayResize(levels, NoInit, 0); /** @todo arrayClear() */
+            arrayClear(levels);
             for(UnsignedInt j = 0; j != levelCount; ++j) {
                 if((flags() & SceneConverterFlag::Verbose) && levelCount != 1)
                     Debug{} << "Trade::AbstractSceneConverter::addImporterContents(): importing 2D image" << i << "level" << j << "out of" << levelCount;
@@ -1489,7 +1490,7 @@ bool AbstractSceneConverter::addImporterContentsInternal(AbstractImporter& impor
             }
 
             arrayReserve(levels, levelCount);
-            arrayResize(levels, NoInit, 0); /** @todo arrayClear() */
+            arrayClear(levels);
             for(UnsignedInt j = 0; j != levelCount; ++j) {
                 if((flags() & SceneConverterFlag::Verbose) && levelCount != 1)
                     Debug{} << "Trade::AbstractSceneConverter::addImporterContents(): importing 3D image" << i << "level" << j << "out of" << levelCount;

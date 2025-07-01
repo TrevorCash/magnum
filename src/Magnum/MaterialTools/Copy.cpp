@@ -2,7 +2,8 @@
     This file is part of Magnum.
 
     Copyright © 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019,
-                2020, 2021, 2022, 2023 Vladimír Vondruš <mosra@centrum.cz>
+                2020, 2021, 2022, 2023, 2024, 2025
+              Vladimír Vondruš <mosra@centrum.cz>
 
     Permission is hereby granted, free of charge, to any person obtaining a
     copy of this software and associated documentation files (the "Software"),
@@ -45,9 +46,9 @@ Trade::MaterialData copy(Trade::MaterialData&& material) {
     if(material.attributeDataFlags() >= (Trade::DataFlag::Mutable|Trade::DataFlag::Owned))
         attributes = material.releaseAttributeData();
     else {
-        /* DefaultInit so we don't use a non-default deleter which could cause
+        /* ValueInit so we don't use a non-default deleter which could cause
            problems in plugins */
-        attributes = Containers::Array<Trade::MaterialAttributeData>{DefaultInit, material.attributeData().size()};
+        attributes = Containers::Array<Trade::MaterialAttributeData>{ValueInit, material.attributeData().size()};
         Utility::copy(material.attributeData(), attributes);
     }
 

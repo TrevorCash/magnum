@@ -4,7 +4,8 @@
     This file is part of Magnum.
 
     Copyright © 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019,
-                2020, 2021, 2022, 2023 Vladimír Vondruš <mosra@centrum.cz>
+                2020, 2021, 2022, 2023, 2024, 2025
+              Vladimír Vondruš <mosra@centrum.cz>
     Copyright © 2015 Jonathan Hale <squareys@googlemail.com>
 
     Permission is hereby granted, free of charge, to any person obtaining a
@@ -77,13 +78,13 @@ class MAGNUM_AUDIO_EXPORT Source {
         Source(const Source&) = delete;
 
         /** @brief Move constructor */
-        Source(Source&& other);
+        Source(Source&& other) noexcept;
 
         /** @brief Copying is not allowed */
         Source& operator=(const Source&) = delete;
 
         /** @brief Move assignment */
-        Source& operator=(Source&& other);
+        Source& operator=(Source&& other) noexcept;
 
         /** @brief OpenAL source ID */
         ALuint id() const { return _id; }
@@ -775,11 +776,11 @@ MAGNUM_AUDIO_EXPORT Debug& operator<<(Debug& debug, Source::State value);
 /** @debugoperatorclassenum{Source,Source::Type} */
 MAGNUM_AUDIO_EXPORT Debug& operator<<(Debug& debug, Source::Type value);
 
-inline Source::Source(Source&& other): _id(other._id) {
+inline Source::Source(Source&& other) noexcept: _id(other._id) {
     other._id = 0;
 }
 
-inline Source& Source::operator=(Source&& other) {
+inline Source& Source::operator=(Source&& other) noexcept {
     using Utility::swap;
     swap(_id, other._id);
     return *this;

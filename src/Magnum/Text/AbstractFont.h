@@ -4,7 +4,8 @@
     This file is part of Magnum.
 
     Copyright © 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019,
-                2020, 2021, 2022, 2023 Vladimír Vondruš <mosra@centrum.cz>
+                2020, 2021, 2022, 2023, 2024, 2025
+              Vladimír Vondruš <mosra@centrum.cz>
 
     Permission is hereby granted, free of charge, to any person obtaining a
     copy of this software and associated documentation files (the "Software"),
@@ -29,6 +30,7 @@
  * @brief Class @ref Magnum::Text::AbstractFont, enum @ref Magnum::Text::FontFeature, enum set @ref Magnum::Text::FontFeatures
  */
 
+#include <initializer_list>
 #include <Corrade/PluginManager/AbstractPlugin.h>
 #include <Corrade/Utility/StlForwardString.h> /** @todo remove once file callbacks are std::string-free */
 
@@ -100,8 +102,9 @@ MAGNUM_TEXT_EXPORT Debug& operator<<(Debug& debug, FontFeatures value);
 /**
 @brief Base for font plugins
 
-Provides interface for opening fonts, filling a glyph cache and layouting the
-glyphs.
+Provides interface for opening font files, filling a glyph cache with
+rasterized glyphs and shaping a Unicode text into a sequence of glyph IDs and
+their positions.
 
 @section Text-AbstractFont-usage Usage
 
@@ -112,17 +115,20 @@ glyphs will be rasterized. Then it stays open until the font is destroyed,
 @ref close() or another font is opened.
 
 In the following example a font is loaded from the filesystem using the
-@ref StbTrueTypeFont plugin, prerendering all needed glyphs, completely with
-all error handling:
+@ref StbTrueTypeFont plugin, prerendering desired glyphs into a
+@ref GlyphCacheGL, completely with all error handling ---  depending on the
+font file, font plugin implementation, font size and cache size, it may happen
+that the characters won't all fit, which should be checked by the application:
 
 @snippet Text-gl.cpp AbstractFont-usage
 
 See @ref plugins for more information about general plugin usage and the list
-of @m_class{m-doc} [derived classes](#derived-classes) for available font
-plugins. See @ref GlyphCache for more information about glyph caches and
-@ref Renderer for information about actual text rendering.
+of @m_class{m-doc} <a href="#derived-classes">derived classes</a> for available
+font plugins. See @ref AbstractGlyphCache for more information about glyph
+caches, @ref Renderer for high-level text rendering, and @ref AbstractShaper
+for low-level access to the font text shaping functionality.
 
-@subsection Text-AbstractFont-usage-font-size Font size
+@section Text-AbstractFont-font-size Font size
 
 Font libraries specify font size in *points*, where 1 pt = ~1.333 px at 96 DPI,
 so in the above snippet a 12 pt font corresponds to 16 px on a 96 DPI display.
@@ -134,17 +140,49 @@ properties are specified *in pixels* in @ref lineHeight(), @ref ascent() and
 @ref descent().
 
 The font size used when opening the font affects how large the glyphs will be
-when rendered into the @ref GlyphCache. Actual text rendering with @ref Renderer
-however uses its own font size, and the rendered size is then additionally
-depending on the actual projection used. This decoupling of font sizes is
-useful for example in case of @ref DistanceFieldGlyphCache, where a single
-prerendered glyph size can be used to render arbitrarily large font sizes
-without becoming blurry or jaggy. When not using a distance field glyph cache,
-it's usually desirable to have the font size and the actual rendered size
-match. See @ref Text-Renderer-usage-font-size "the Renderer documentation" for
-further information about picking font sizes.
+when rasterized into the glyph cache. Actual text rendering with @ref Renderer
+then uses its own font size, and the actual size that's visible on the screen
+is then additionally depending on the actual projection used when drawing the
+rendered mesh.
 
-@subsection Text-AbstractFont-usage-callbacks Loading data from memory, using file callbacks
+This decoupling of font sizes is useful for example in case of
+@ref DistanceFieldGlyphCacheGL, where a single prerendered glyph size can be
+used to render arbitrarily large font sizes without becoming blurry or jaggy.
+When not using a distance field glyph cache, it's usually desirable to have the
+font size and the actual rendered size match. See
+@ref Text-Renderer-usage-font-size "the Renderer documentation" for further
+information about picking font sizes.
+
+@section Text-AbstractFont-glyph-cache Glyph cache filling options
+
+Besides filling the cache with glyphs corresponding to individual characters in
+a UTF-8 string, it's possible to directly specify glyph IDs with
+@ref fillGlyphCache(AbstractGlyphCache&, const Containers::StridedArrayView1D<const UnsignedInt>&).
+That's useful for example with ligatures like *fl* or *ff* that can get used by
+a particular font implementation instead of individual letters, and which thus
+don't have a clear mapping to a Unicode codepoint. You can use some font
+introspection utility to retrieve either directly the glyph IDs, or get just
+glyph names and match them with IDs using @ref glyphForName() at runtime. The
+following snippet prerenders a few of the named ligatures present in the
+[Source Sans](https://github.com/adobe-fonts/source-sans) font that this
+website uses. Again explicitly checking that the operation succeeds, this time
+with a @ref CORRADE_INTERNAL_ASSERT_OUTPUT() macro:
+
+@snippet Text.cpp AbstractFont-glyph-cache-by-id
+
+Subsequent calls to @ref fillGlyphCache() add to already existing glyphs,
+allowing for incremental filling based on which glyphs are needed by actual
+text. Such as by passing the output of @ref AbstractShaper::glyphIdsInto()
+through @ref AbstractGlyphCache::glyphIdsInto() and adding all glyphs which it
+didn't find. Note that, however, the glyph cache packing is the most efficient
+when all glyphs are added at once.
+
+Finally, it's possible to use this overload to populate the glyph cache with
+all glyphs in the font:
+
+@snippet Text.cpp AbstractFont-glyph-cache-all
+
+@section Text-AbstractFont-usage-callbacks Loading data from memory, using file callbacks
 
 Besides loading data directly from the filesystem using @ref openFile() like
 shown above, it's possible to use @ref openData() to import data from memory.
@@ -412,10 +450,10 @@ class MAGNUM_TEXT_EXPORT AbstractFont: public PluginManager::AbstractPlugin {
         /**
          * @brief Font ascent in pixels
          *
-         * Distance from baseline to top, positive value. Font size is defined
-         * as the distance between @ref ascent() and @ref descent(), thus the
-         * value of @cpp (ascent - descent)*0.75f @ce (i.e., converted to
-         * points) is equal to @ref size(). Expects that a font is opened.
+         * Distance from the baseline to the top, a *positive* value. Font size
+         * is defined as the distance between @ref ascent() and @ref descent(),
+         * thus the value of @cpp (ascent - descent)*0.75f @ce (i.e., converted
+         * to points) is equal to @ref size(). Expects that a font is opened.
          * @see @ref lineHeight(), @ref glyphAdvance()
          */
         Float ascent() const;
@@ -423,10 +461,11 @@ class MAGNUM_TEXT_EXPORT AbstractFont: public PluginManager::AbstractPlugin {
         /**
          * @brief Font descent in pixels
          *
-         * Distance from baseline to bottom, negative value. Font size is defined
-         * as the distance between @ref ascent() and @ref descent(), thus the
-         * value of @cpp (ascent - descent)*0.75f @ce (i.e., converted to
-         * points) is equal to @ref size(). Expects that a font is opened.
+         * Distance from the baseline to the bottom, a *negative* value. Font
+         * size is defined as the distance between @ref ascent() and
+         * @ref descent(), thus the value of @cpp (ascent - descent)*0.75f @ce
+         * (i.e., converted to points) is equal to @ref size(). Expects that a
+         * font is opened.
          * @see @ref lineHeight(), @ref glyphAdvance()
          */
         Float descent() const;
@@ -435,8 +474,8 @@ class MAGNUM_TEXT_EXPORT AbstractFont: public PluginManager::AbstractPlugin {
          * @brief Line height in pixels
          *
          * Distance between baselines in consecutive text lines that
-         * corresponds to @ref ascent() and @ref descent(). Expects that a font
-         * is opened.
+         * corresponds to @ref ascent() and @ref descent(), a *positive* value.
+         * Expects that a font is opened.
          * @see @ref size(), @ref glyphAdvance()
          */
         Float lineHeight() const;
@@ -544,11 +583,13 @@ class MAGNUM_TEXT_EXPORT AbstractFont: public PluginManager::AbstractPlugin {
          * @ref glyphCount().
          *
          * On success returns @cpp true @ce. On failure, for example if the
-         * @p cache doesn't have expected format or the @p characters can't
+         * @p cache doesn't have expected format or the @p glyphs can't
          * fit, prints a message to @relativeref{Magnum,Error} and returns
          * @cpp false @ce.
          */
         bool fillGlyphCache(AbstractGlyphCache& cache, const Containers::StridedArrayView1D<const UnsignedInt>& glyphs);
+        /** @overload */
+        bool fillGlyphCache(AbstractGlyphCache& cache, std::initializer_list<UnsignedInt> glyphs);
 
         /**
          * @brief Fill glyph cache with given character set
@@ -600,8 +641,8 @@ class MAGNUM_TEXT_EXPORT AbstractFont: public PluginManager::AbstractPlugin {
          *      @ref AbstractShaper class instead.
          *
          * Note that the layouters support rendering of single-line text only.
-         * See @ref Renderer class for more advanced text layouting. Expects
-         * that a font is opened.
+         * See @ref AbstractRenderer class for more advanced text layouting.
+         * Expects that a font is opened.
          * @see @ref fillGlyphCache(), @ref createGlyphCache()
          */
         CORRADE_DEPRECATED("use createShaper() instead") Containers::Pointer<AbstractLayouter> layout(const AbstractGlyphCache& cache, Float size, Containers::StringView text);
@@ -797,18 +838,26 @@ class MAGNUM_TEXT_EXPORT
 AbstractLayouter {
     public:
         /** @brief Copying is not allowed */
+        CORRADE_IGNORE_DEPRECATED_PUSH /* GCC <=7 warns due to the argument */
         AbstractLayouter(const AbstractLayouter&) = delete;
+        CORRADE_IGNORE_DEPRECATED_POP
 
         /** @brief Moving is not allowed */
+        CORRADE_IGNORE_DEPRECATED_PUSH /* GCC <=7 warns due to the argument */
         AbstractLayouter(AbstractLayouter&&) = delete;
+        CORRADE_IGNORE_DEPRECATED_POP
 
         virtual ~AbstractLayouter();
 
         /** @brief Copying is not allowed */
+        CORRADE_IGNORE_DEPRECATED_PUSH /* GCC <=7 warns due to the argument */
         AbstractLayouter& operator=(const AbstractLayouter&) = delete;
+        CORRADE_IGNORE_DEPRECATED_POP
 
         /** @brief Moving is not allowed */
+        CORRADE_IGNORE_DEPRECATED_PUSH /* GCC <=7 warns due to the argument */
         AbstractLayouter& operator=(const AbstractLayouter&&) = delete;
+        CORRADE_IGNORE_DEPRECATED_POP
 
         /** @brief Count of glyphs in the laid out text */
         UnsignedInt glyphCount() const { return _glyphs.size(); }
@@ -858,7 +907,7 @@ updated interface string.
 */
 /* Silly indentation to make the string appear in pluginInterface() docs */
 #define MAGNUM_TEXT_ABSTRACTFONT_PLUGIN_INTERFACE /* [interface] */ \
-"cz.mosra.magnum.Text.AbstractFont/0.3.6"
+"cz.mosra.magnum.Text.AbstractFont/0.3.7"
 /* [interface] */
 
 #ifndef DOXYGEN_GENERATING_OUTPUT
@@ -866,7 +915,19 @@ template<class Callback, class T> void AbstractFont::setFileCallback(Callback ca
     /* Don't try to wrap a null function pointer. Need to cast first because
        MSVC (even 2017) can't apply ! to a lambda. Ugh. */
     const auto callbackPtr = static_cast<Containers::Optional<Containers::ArrayView<const char>>(*)(const std::string&, InputFileCallbackPolicy, T&)>(callback);
-    if(!callbackPtr) return setFileCallback(nullptr);
+    /* With -std=c++17 or higher enabled, GCC says that "warning: the address
+       of <a lambda> will never be NULL". Well of course it won't, but this
+       function can get also a null plain function pointer, it's a goddamn
+       template after all. Shut up. */
+    #if defined(CORRADE_TARGET_GCC) && !defined(CORRADE_TARGET_CLANG) && defined(CORRADE_TARGET_CXX17)
+    #pragma GCC diagnostic push
+    #pragma GCC diagnostic ignored "-Waddress"
+    #endif
+    if(!callbackPtr)
+        return setFileCallback(nullptr);
+    #if defined(CORRADE_TARGET_GCC) && !defined(CORRADE_TARGET_CLANG) && defined(CORRADE_TARGET_CXX17)
+    #pragma GCC diagnostic pop
+    #endif
 
     _fileCallbackTemplate = { reinterpret_cast<void(*)()>(callbackPtr), static_cast<const void*>(&userData) };
     setFileCallback([](const std::string& filename, const InputFileCallbackPolicy flags, void* const userData) {

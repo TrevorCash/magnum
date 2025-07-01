@@ -1,10 +1,9 @@
-#ifndef Magnum_MeshTools_GenerateFlatNormals_h
-#define Magnum_MeshTools_GenerateFlatNormals_h
 /*
     This file is part of Magnum.
 
     Copyright © 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019,
-                2020, 2021, 2022, 2023 Vladimír Vondruš <mosra@centrum.cz>
+                2020, 2021, 2022, 2023, 2024, 2025
+              Vladimír Vondruš <mosra@centrum.cz>
 
     Permission is hereby granted, free of charge, to any person obtaining a
     copy of this software and associated documentation files (the "Software"),
@@ -25,17 +24,32 @@
     DEALINGS IN THE SOFTWARE.
 */
 
-/** @file
- * @m_deprecated_since{2019,10} Use @ref Magnum/MeshTools/GenerateNormals.h instead.
- */
+#include <Corrade/TestSuite/Tester.h>
 
-#include "Magnum/configure.h"
+#include "Magnum/TextureTools/DistanceFieldGL.h"
 
-#ifdef MAGNUM_BUILD_DEPRECATED
-#include "Magnum/MeshTools/GenerateNormals.h"
-CORRADE_DEPRECATED_FILE("use Magnum/MeshTools/GenerateNormals.h instead")
-#else
-#error use Magnum/MeshTools/GenerateNormals.h instead
-#endif
+namespace Magnum { namespace TextureTools { namespace Test { namespace {
 
-#endif
+struct DistanceFieldGL_Test: TestSuite::Tester {
+    explicit DistanceFieldGL_Test();
+
+    void constructNoCreate();
+};
+
+DistanceFieldGL_Test::DistanceFieldGL_Test() {
+    addTests({&DistanceFieldGL_Test::constructNoCreate});
+}
+
+void DistanceFieldGL_Test::constructNoCreate() {
+    DistanceFieldGL distanceField{NoCreate};
+
+    /* Shouldn't crash or try to acces GL */
+    CORRADE_VERIFY(true);
+
+    /* Implicit construction is not allowed */
+    CORRADE_VERIFY(!std::is_convertible<NoCreateT, DistanceFieldGL>::value);
+}
+
+}}}}
+
+CORRADE_TEST_MAIN(Magnum::TextureTools::Test::DistanceFieldGL_Test)

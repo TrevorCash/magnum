@@ -2,7 +2,8 @@
     This file is part of Magnum.
 
     Copyright © 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019,
-                2020, 2021, 2022, 2023 Vladimír Vondruš <mosra@centrum.cz>
+                2020, 2021, 2022, 2023, 2024, 2025
+              Vladimír Vondruš <mosra@centrum.cz>
 
     Permission is hereby granted, free of charge, to any person obtaining a
     copy of this software and associated documentation files (the "Software"),
@@ -107,12 +108,6 @@ create an EGL context without any extra setup using
 information about OpenGL testing.
 
 @section platforms-android-apps Building and installing graphics apps
-
-In case you don't have an OpenGL ES build set up yet, you need to copy
-`FindEGL.cmake` and `FindOpenGLES2.cmake` (or `FindOpenGLES3.cmake`) from the
-[modules/](https://github.com/mosra/magnum/tree/master/modules) directory in
-Magnum source to the `modules/` dir in your project so it is able to find EGL
-and OpenGL ES libraries.
 
 Magnum provides Android application wrapper in @ref Platform::AndroidApplication.
 See its documentation for more information about general usage. You can also
@@ -507,15 +502,17 @@ utility. See @ref Corrade::Utility::AndroidLogStreamBuffer for more
 information.
 
 The @ref Platform::AndroidApplication sets this up implicitly with a `magnum`
-tag, you can then filter it out like this, for example:
+tag, you can then filter it out like this, for example. Omit
+@cb{.shell-session} -v raw @ce to show also a date/time prefix and other info
+for each printed line.
 
 @code{.shell-session}
-$ adb logcat *:S magnum
+$ adb logcat *:S magnum -v raw
 ...
-03-16 17:35:26.703 17726 17745 I magnum  : Renderer: Mali-G71 by ARM
-03-16 17:35:26.703 17726 17745 I magnum  : OpenGL version: OpenGL ES 3.2 v1.r2p0
-03-16 17:35:26.703 17726 17745 I magnum  : Using optional features:
-03-16 17:35:26.703 17726 17745 I magnum  :     GL_EXT_robustness
+Renderer: Mali-G71 by ARM
+OpenGL version: OpenGL ES 3.2 v1.r2p0
+Using optional features:
+    GL_EXT_robustness
 @endcode
 
 @section platforms-android-system-cmake Using system-wide CMake installation

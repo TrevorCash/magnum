@@ -4,7 +4,8 @@
     This file is part of Magnum.
 
     Copyright © 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019,
-                2020, 2021, 2022, 2023 Vladimír Vondruš <mosra@centrum.cz>
+                2020, 2021, 2022, 2023, 2024, 2025
+              Vladimír Vondruš <mosra@centrum.cz>
 
     Permission is hereby granted, free of charge, to any person obtaining a
     copy of this software and associated documentation files (the "Software"),
@@ -263,9 +264,7 @@ vector of corresponding channel count and then the per-pixel delta is
 calculated as simple sum of per-channel deltas (where @f$ \boldsymbol{a} @f$ is
 the actual pixel value, @f$ \boldsymbol{e} @f$ expected pixel value and @f$ c @f$
 is channel count), with max and mean delta being taken over the whole picture. @f[
-
     \Delta_{\boldsymbol{p}} = \sum\limits_{i=1}^c \dfrac{a_i - e_i}{c}
-
 @f]
 
 The two parameters passed to the @ref CompareImage(Float, Float) constructor
@@ -323,8 +322,8 @@ data flipped upside down:
 
 For a different scenario, imagine you're comparing data read from a framebuffer
 to a ground truth image. On many systems, internal framebuffer storage has to
-be four-component; however your if your ground truth image is just
-three-component you can cast the pixel data to just a three-component type:
+be four-component; however your if your ground truth image is three-component
+you can slice the pixel data to just the RGB channels:
 
 @snippet DebugTools-gl.cpp CompareImage-pixels-rgb
 

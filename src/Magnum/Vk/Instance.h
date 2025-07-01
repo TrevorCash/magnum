@@ -4,7 +4,8 @@
     This file is part of Magnum.
 
     Copyright © 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019,
-                2020, 2021, 2022, 2023 Vladimír Vondruš <mosra@centrum.cz>
+                2020, 2021, 2022, 2023, 2024, 2025
+              Vladimír Vondruš <mosra@centrum.cz>
 
     Permission is hereby granted, free of charge, to any person obtaining a
     copy of this software and associated documentation files (the "Software"),
@@ -82,7 +83,7 @@ required either, but may be beneficial for the driver:
 @m_class{m-note m-success}
 
 @par
-    The above code uses the @link Containers::Literals::operator""_s() @endlink
+    The above code uses the @link Corrade::Containers::Literals::StringLiterals::operator""_s() Containers::Literals::operator""_s() @endlink
     literal, which lets the library know that given string is global and
     null-terminated. Such strings then don't need to be copied internally to
     keep them in scope until they're consumed by Vulkan APIs. The same is

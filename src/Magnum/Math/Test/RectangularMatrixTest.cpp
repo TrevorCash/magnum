@@ -2,7 +2,8 @@
     This file is part of Magnum.
 
     Copyright © 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019,
-                2020, 2021, 2022, 2023 Vladimír Vondruš <mosra@centrum.cz>
+                2020, 2021, 2022, 2023, 2024, 2025
+              Vladimír Vondruš <mosra@centrum.cz>
 
     Permission is hereby granted, free of charge, to any person obtaining a
     copy of this software and associated documentation files (the "Software"),
@@ -23,9 +24,10 @@
     DEALINGS IN THE SOFTWARE.
 */
 
-#include <sstream>
+#include <new>
+#include <Corrade/Containers/ArrayView.h> /* arraySize() */
+#include <Corrade/Containers/String.h>
 #include <Corrade/TestSuite/Tester.h>
-#include <Corrade/Utility/DebugStl.h>
 
 #include "Magnum/Math/RectangularMatrix.h"
 #include "Magnum/Math/StrictWeakOrdering.h"
@@ -64,6 +66,8 @@ struct RectangularMatrixTest: TestSuite::Tester {
     void constructNoInit();
     void constructOneValue();
     void constructOneComponent();
+    void constructArray();
+    void constructArrayRvalue();
     void constructConversion();
     void constructFromDifferentSize();
     void constructFromData();
@@ -82,6 +86,7 @@ struct RectangularMatrixTest: TestSuite::Tester {
     void multiplyDivide();
     void multiply();
     void multiplyVector();
+    void multiplyRowVector();
 
     void transposed();
     void flippedCols();
@@ -115,8 +120,10 @@ typedef Vector<3, Float> Vector3;
 typedef Vector<2, Float> Vector2;
 using Magnum::BitVector3;
 
-typedef RectangularMatrix<4, 3, Int> Matrix4x3i;
-typedef RectangularMatrix<3, 4, Int> Matrix3x4i;
+typedef Math::Matrix3x1<Int> Matrix3x1i;
+typedef Math::Matrix4x1<Int> Matrix4x1i;
+typedef Math::Matrix4x3<Int> Matrix4x3i;
+typedef Math::Matrix3x4<Int> Matrix3x4i;
 typedef Vector<4, Int> Vector4i;
 typedef Vector<3, Int> Vector3i;
 typedef Vector<2, Int> Vector2i;
@@ -128,6 +135,8 @@ RectangularMatrixTest::RectangularMatrixTest() {
               &RectangularMatrixTest::constructNoInit,
               &RectangularMatrixTest::constructOneValue,
               &RectangularMatrixTest::constructOneComponent,
+              &RectangularMatrixTest::constructArray,
+              &RectangularMatrixTest::constructArrayRvalue,
               &RectangularMatrixTest::constructConversion,
               &RectangularMatrixTest::constructFromDifferentSize,
               &RectangularMatrixTest::constructFromData,
@@ -146,6 +155,7 @@ RectangularMatrixTest::RectangularMatrixTest() {
               &RectangularMatrixTest::multiplyDivide,
               &RectangularMatrixTest::multiply,
               &RectangularMatrixTest::multiplyVector,
+              &RectangularMatrixTest::multiplyRowVector,
 
               &RectangularMatrixTest::transposed,
               &RectangularMatrixTest::flippedCols,
@@ -259,6 +269,108 @@ void RectangularMatrixTest::constructOneComponent() {
     CORRADE_COMPARE(c, Matrix1x1{Vector1{1.5f}});
 
     CORRADE_VERIFY(std::is_nothrow_constructible<Matrix1x1, Vector1>::value);
+}
+
+void RectangularMatrixTest::constructArray() {
+    float data[2][4]{
+        {3.0f, 5.0f, 8.0f, -3.0f},
+        {4.5f, 4.0f, 7.0f,  2.0f},
+    };
+    Matrix2x4 a{data};
+    CORRADE_COMPARE(a, (Matrix2x4{Vector4{3.0f, 5.0f, 8.0f, -3.0f},
+                                  Vector4{4.5f, 4.0f, 7.0f,  2.0f}}));
+
+    constexpr float cdata[2][4]{
+        {3.0f, 5.0f, 8.0f, -3.0f},
+        {4.5f, 4.0f, 7.0f,  2.0f},
+    };
+    constexpr Matrix2x4 ca{cdata};
+    CORRADE_COMPARE(ca, (Matrix2x4{Vector4{3.0f, 5.0f, 8.0f, -3.0f},
+                                   Vector4{4.5f, 4.0f, 7.0f,  2.0f}}));
+
+    /* Implicit conversion is not allowed */
+    CORRADE_VERIFY(!std::is_convertible<float[2][4], Matrix2x4>::value);
+
+    CORRADE_VERIFY(std::is_nothrow_constructible<Matrix2x4, float[2][4]>::value);
+
+    /* It should always be constructible only with exactly the matching number
+       of elements. As that's checked with a static_assert(), it's impossible
+       to verify with std::is_constructible unfortunately and the only way to
+       test that is manually, thus uncomment the code below to test the error
+       behavior.
+
+       Additionally, to avoid noise in the compiler output, the second and
+       fourth should only produce "excess elements in array initializer" and a
+       static assert, the first and third just a static assert, no other
+       compiler error. */
+    #if 0
+    float data23[2][3]{
+        {3.0f, 5.0f, 8.0f},
+        {4.5f, 4.0f, 7.0f}
+    };
+    float data25[2][5]{
+        {3.0f, 5.0f, 8.0f, -3.0f, 17.0f},
+        {4.5f, 4.0f, 7.0f,  2.0f, 23.2f}
+    };
+    float data14[1][4]{
+        {3.0f, 5.0f, 8.0f, -3.0f},
+    };
+    float data34[3][4]{
+        {3.0f, 5.0f, 8.0f, -3.0f},
+        {4.5f, 4.0f, 7.0f,  2.0f},
+        {3.0f, 7.0f, 0.0f,  1.0f}
+    };
+    Matrix2x4 b{data23};
+    Matrix2x4 c{data25};
+    Matrix2x4 d{data14};
+    Matrix2x4 e{data34};
+    #endif
+}
+
+void RectangularMatrixTest::constructArrayRvalue() {
+    /* This, the extra {} to supply an array, avoids the need to have to
+       explicitly type out Vector for every column */
+    Matrix2x4 a{{{3.0f, 5.0f, 8.0f, -3.0f},
+                 {4.5f, 4.0f, 7.0f,  2.0f}}};
+    CORRADE_COMPARE(a, (Matrix2x4{Vector4{3.0f, 5.0f, 8.0f, -3.0f},
+                                  Vector4{4.5f, 4.0f, 7.0f,  2.0f}}));
+
+    /* Unfortunately on MSVC (even 2022) this leads to
+        error C2131: expression did not evaluate to a constant
+        note: failure was caused by out of range index 3; allowed range is 0 <= index < 2
+       and similarly in other tests. Not sure where that comes from, for Vector
+       this all works, constructArray() above works, and the GCC 4.8 workaround
+       with fixed size doesn't help here. */
+    #ifndef CORRADE_TARGET_MSVC
+    constexpr Matrix2x4 ca{{{3.0f, 5.0f, 8.0f, -3.0f},
+                            {4.5f, 4.0f, 7.0f,  2.0f}}};
+    CORRADE_COMPARE(ca, (Matrix2x4{Vector4{3.0f, 5.0f, 8.0f, -3.0f},
+                                   Vector4{4.5f, 4.0f, 7.0f,  2.0f}}));
+    #endif
+
+    /* It should always be constructible only with exactly the matching number
+       of elements. As that's checked with a static_assert(), it's impossible
+       to verify with std::is_constructible unfortunately and the only way to
+       test that is manually, thus uncomment the code below to test the error
+       behavior.
+
+       Additionally, to avoid noise in the compiler output, the first and
+       second should only produce "excess elements in array initializer" and a
+       static assert, the third and fourth a static assert, no other compiler
+       error. */
+    #if 0
+    Matrix2x4 c{{{3.0f, 5.0f, 8.0f, -3.0f, 17.0f},
+                 {4.5f, 4.0f, 7.0f,  2.0f, 23.2f}}};
+    Matrix2x4 e{{{3.0f, 5.0f, 8.0f, -3.0f},
+                 {4.5f, 4.0f, 7.0f,  2.0f},
+                 {3.0f, 7.0f, 0.0f,  1.0f}}};
+    #endif
+    #if 0 || (defined(CORRADE_TARGET_GCC) && !defined(CORRADE_TARGET_CLANG) && __GNUC__ < 5)
+    CORRADE_WARN("Creating a RectangularMatrix from a smaller array isn't an error on GCC 4.8.");
+    Matrix2x4 b{{{3.0f, 5.0f, 8.0f},
+                 {4.5f, 4.0f, 7.0f}}};
+    Matrix2x4 d{{{3.0f, 5.0f, 8.0f, -3.0f}}};
+    #endif
 }
 
 void RectangularMatrixTest::constructConversion() {
@@ -606,6 +718,19 @@ void RectangularMatrixTest::multiplyVector() {
     /* There's no *= for vector and matrix multiplication either */
 }
 
+void RectangularMatrixTest::multiplyRowVector() {
+    /* Like multiplyVector() above, just transposed */
+
+    const Vector3i d{2, -2, 3};
+    const Matrix4x3i c{Vector3i{ 0,  1,  3},
+                       Vector3i{ 4,  5,  7},
+                       Vector3i{ 8,  9, 11},
+                       Vector3i{12, 13, 15}};
+    CORRADE_COMPARE(Matrix3x1i::fromVector(d)*c, (Matrix4x1i{
+       7, 19, 31, 43
+    }));
+}
+
 void RectangularMatrixTest::transposed() {
     Matrix4x3 original(Vector3( 0.0f,  1.0f,  3.0f),
                        Vector3( 4.0f,  5.0f,  7.0f),
@@ -690,19 +815,19 @@ template<std::size_t size, class T> class BasicMat: public Math::RectangularMatr
     public:
         template<class ...U> constexpr BasicMat(U&&... args): Math::RectangularMatrix<size, size, T>{args...} {}
 
-        MAGNUM_RECTANGULARMATRIX_SUBCLASS_IMPLEMENTATION(size, size, BasicMat<size, T>)
+        _MAGNUM_RECTANGULARMATRIX_SUBCLASS_IMPLEMENTATION(size, size, BasicMat<size, T>)
 };
 
-MAGNUM_MATRIX_OPERATOR_IMPLEMENTATION(BasicMat<size, T>)
+_MAGNUM_MATRIX_OPERATOR_IMPLEMENTATION(BasicMat<size, T>)
 
 template<class T> class BasicMat2x2: public BasicMat<2, T> {
     public:
         template<class ...U> constexpr BasicMat2x2(U&&... args): BasicMat<2, T>{args...} {}
 
-        MAGNUM_RECTANGULARMATRIX_SUBCLASS_IMPLEMENTATION(2, 2, BasicMat2x2<T>)
+        _MAGNUM_RECTANGULARMATRIX_SUBCLASS_IMPLEMENTATION(2, 2, BasicMat2x2<T>)
 };
 
-MAGNUM_MATRIXn_OPERATOR_IMPLEMENTATION(2, BasicMat2x2)
+_MAGNUM_MATRIXn_OPERATOR_IMPLEMENTATION(2, BasicMat2x2)
 
 typedef BasicMat2x2<Float> Mat2x2;
 
@@ -864,16 +989,16 @@ void RectangularMatrixTest::debug() {
                 Vector4(4.0f,  4.0f, 7.0f, 3.0f),
                 Vector4(7.0f, -1.0f, 8.0f, 0.0f));
 
-    std::ostringstream o;
-    Debug(&o) << m;
-    CORRADE_COMPARE(o.str(), "Matrix(3, 4, 7,\n"
+    Containers::String out;
+    Debug{&out} << m;
+    CORRADE_COMPARE(out, "Matrix(3, 4, 7,\n"
                              "       5, 4, -1,\n"
                              "       8, 7, 8,\n"
                              "       4, 3, 0)\n");
 
-    o.str({});
-    Debug(&o) << "a" << Matrix3x4() << "b" << RectangularMatrix<4, 3, Byte>();
-    CORRADE_COMPARE(o.str(), "a Matrix(0, 0, 0,\n"
+    out = {};
+    Debug{&out} << "a" << Matrix3x4() << "b" << RectangularMatrix<4, 3, Byte>();
+    CORRADE_COMPARE(out, "a Matrix(0, 0, 0,\n"
                              "       0, 0, 0,\n"
                              "       0, 0, 0,\n"
                              "       0, 0, 0) b Matrix(0, 0, 0, 0,\n"
@@ -886,10 +1011,10 @@ void RectangularMatrixTest::debugPacked() {
                 Vector4(4.0f,  4.0f, 7.0f, 3.0f),
                 Vector4(7.0f, -1.0f, 8.0f, 0.0f));
 
-    std::ostringstream out;
+    Containers::String out;
     /* Second is not packed, the first should not make any flags persistent */
     Debug{&out} << Debug::packed << m << Matrix2x2{};
-    CORRADE_COMPARE(out.str(),
+    CORRADE_COMPARE(out,
         "{3, 4, 7,\n"
         " 5, 4, -1,\n"
         " 8, 7, 8,\n"

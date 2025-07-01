@@ -2,7 +2,8 @@
     This file is part of Magnum.
 
     Copyright © 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019,
-                2020, 2021, 2022, 2023 Vladimír Vondruš <mosra@centrum.cz>
+                2020, 2021, 2022, 2023, 2024, 2025
+              Vladimír Vondruš <mosra@centrum.cz>
 
     Permission is hereby granted, free of charge, to any person obtaining a
     copy of this software and associated documentation files (the "Software"),
@@ -23,16 +24,13 @@
     DEALINGS IN THE SOFTWARE.
 */
 
-#include <sstream>
 #include <Corrade/Containers/StridedArrayView.h>
 #include <Corrade/Containers/String.h>
 #include <Corrade/PluginManager/AbstractManager.h>
 #include <Corrade/Utility/Algorithms.h>
 #include <Corrade/Utility/Path.h>
-#include <Corrade/Utility/DebugStl.h>
 
 #ifdef CORRADE_TARGET_APPLE
-#include <Corrade/Containers/Pair.h>
 #include <Corrade/Utility/System.h> /* isSandboxed() */
 #endif
 
@@ -49,8 +47,11 @@
 #include "Magnum/GL/OpenGLTester.h"
 #include "Magnum/GL/PixelFormat.h"
 #include "Magnum/GL/Texture.h"
+#ifndef MAGNUM_TARGET_GLES2
+#include "Magnum/GL/TextureArray.h"
+#endif
 #include "Magnum/GL/TextureFormat.h"
-#include "Magnum/TextureTools/DistanceField.h"
+#include "Magnum/TextureTools/DistanceFieldGL.h"
 #include "Magnum/Trade/AbstractImporter.h"
 #include "Magnum/Trade/ImageData.h"
 
@@ -65,8 +66,7 @@ struct DistanceFieldGLTest: GL::OpenGLTester {
     void constructCopy();
     void constructMove();
 
-    void runTexture();
-    void runFramebuffer();
+    void run();
 
     void formatNotDrawable();
     void sizeRatioNotMultipleOfTwo();
@@ -84,30 +84,81 @@ using namespace Math::Literals;
 
 const struct {
     const char* name;
+    bool framebuffer, implicitOutputSize, array;
+    Int layer;
     Vector2i size;
     Vector2i offset;
     bool flipX, flipY;
 } RunData[]{
-    {"", {64, 64}, {}, false, false},
-    {"flipped on X", {64, 64}, {}, true, false},
-    {"flipped on Y", {64, 64}, {}, false, true},
-    {"with offset", {128, 96}, {64, 32}, false, false},
+    {"texture output",
+        false, false, false, 0, {64, 64}, {}, false, false},
+    {"texture output, flipped on X",
+        false, false, false, 0, {64, 64}, {}, true, false},
+    {"texture output, flipped on Y",
+        false, false, false, 0, {64, 64}, {}, false, true},
+    {"texture output, with offset",
+        false, false, false, 0, {128, 96}, {64, 32}, false, false},
+    #ifndef MAGNUM_TARGET_GLES
+    {"texture output with implicit size",
+        false, true, false, 0, {64, 64}, {}, false, false},
+    #endif
+    #ifndef MAGNUM_TARGET_GLES2
+    {"texture array output, first layer",
+        false, false, true, 0, {64, 64}, {}, false, false},
+    {"texture array output, arbitrary layer",
+        false, false, true, 3, {64, 64}, {}, false, false},
+    #ifndef MAGNUM_TARGET_GLES
+    {"texture array output with implicit size, arbitrary layer",
+        false, true, true, 3, {64, 64}, {}, false, false},
+    #endif
+    #endif
+    {"framebuffer output",
+        true, false, false, 0, {64, 64}, {}, false, false},
+    {"framebuffer output, flipped on X",
+        true, false, false, 0, {64, 64}, {}, true, false},
+    {"framebuffer output, flipped on Y",
+        true, false, false, 0, {64, 64}, {}, false, true},
+    {"framebuffer output, with offset",
+        true, false, false, 0, {128, 96}, {64, 32}, false, false},
+    #ifndef MAGNUM_TARGET_GLES
+    {"framebuffer output with implicit size",
+        true, true, false, 0, {64, 64}, {}, false, false},
+    #endif
 };
+
+#ifndef MAGNUM_TARGET_WEBGL
+const struct {
+    const char* name;
+    GL::TextureFormat format;
+} BenchmarkData[]{
+    /* On ES2 the format selection is too annoying, just skip the variants
+       altogether and pick *some* format in the function itself */
+    #ifdef MAGNUM_TARGET_GLES2
+    {"", GL::TextureFormat{}},
+    #else
+    {"R8 output", GL::TextureFormat::R8},
+    {"RGB8 output", GL::TextureFormat::RGB8},
+    {"RGBA8 output", GL::TextureFormat::RGBA8},
+    {"R16 output", GL::TextureFormat::R16},
+    #endif
+};
+#endif
 
 DistanceFieldGLTest::DistanceFieldGLTest() {
     addTests({&DistanceFieldGLTest::construct,
               &DistanceFieldGLTest::constructCopy,
               &DistanceFieldGLTest::constructMove});
 
-    addInstancedTests({&DistanceFieldGLTest::runTexture,
-                       &DistanceFieldGLTest::runFramebuffer},
+    addInstancedTests({&DistanceFieldGLTest::run},
         Containers::arraySize(RunData));
 
     addTests({&DistanceFieldGLTest::formatNotDrawable,
               &DistanceFieldGLTest::sizeRatioNotMultipleOfTwo});
 
     #ifndef MAGNUM_TARGET_WEBGL
-    addBenchmarks({&DistanceFieldGLTest::benchmark}, 10, BenchmarkType::GpuTime);
+    addInstancedBenchmarks({&DistanceFieldGLTest::benchmark}, 10,
+        Containers::arraySize(BenchmarkData),
+        BenchmarkType::GpuTime);
     #endif
 
     /* Load the plugin directly from the build tree. Otherwise it's either
@@ -126,7 +177,7 @@ DistanceFieldGLTest::DistanceFieldGLTest() {
         && std::getenv("SIMULATOR_UDID")
         #endif
     ) {
-        _testDir = Utility::Path::join(Utility::Path::split(*Utility::Path::executableLocation()).first(), "DistanceFieldGLTestFiles");
+        _testDir = Utility::Path::join(Utility::Path::path(*Utility::Path::executableLocation()), "DistanceFieldGLTestFiles");
     } else
     #endif
     {
@@ -135,30 +186,30 @@ DistanceFieldGLTest::DistanceFieldGLTest() {
 }
 
 void DistanceFieldGLTest::construct() {
-    DistanceField distanceField{32};
+    DistanceFieldGL distanceField{32};
     CORRADE_COMPARE(distanceField.radius(), 32);
 }
 
 void DistanceFieldGLTest::constructCopy() {
-    CORRADE_VERIFY(!std::is_copy_constructible<DistanceField>{});
-    CORRADE_VERIFY(!std::is_copy_assignable<DistanceField>{});
+    CORRADE_VERIFY(!std::is_copy_constructible<DistanceFieldGL>{});
+    CORRADE_VERIFY(!std::is_copy_assignable<DistanceFieldGL>{});
 }
 
 void DistanceFieldGLTest::constructMove() {
-    DistanceField a{16};
+    DistanceFieldGL a{16};
 
-    DistanceField b = Utility::move(a);
+    DistanceFieldGL b = Utility::move(a);
     CORRADE_COMPARE(b.radius(), 16);
 
-    DistanceField c{8};
+    DistanceFieldGL c{8};
     c = Utility::move(b);
     CORRADE_COMPARE(c.radius(), 16);
 
-    CORRADE_VERIFY(std::is_nothrow_move_constructible<DistanceField>::value);
-    CORRADE_VERIFY(std::is_nothrow_move_assignable<DistanceField>::value);
+    CORRADE_VERIFY(std::is_nothrow_move_constructible<DistanceFieldGL>::value);
+    CORRADE_VERIFY(std::is_nothrow_move_assignable<DistanceFieldGL>::value);
 }
 
-void DistanceFieldGLTest::runTexture() {
+void DistanceFieldGLTest::run() {
     auto&& data = RunData[testCaseInstanceId()];
     setTestCaseDescription(data.name);
 
@@ -225,183 +276,87 @@ void DistanceFieldGLTest::runTexture() {
     #endif
     const GL::PixelType outputPixelType = GL::PixelType::UnsignedByte;
 
-    GL::Texture2D output;
-    output.setMinificationFilter(GL::SamplerFilter::Nearest, GL::SamplerMipmap::Base)
-        .setMagnificationFilter(GL::SamplerFilter::Nearest)
-        .setStorage(1, outputTextureFormat, data.size);
+    GL::Texture2D outputTexture{NoCreate};
+    #ifndef MAGNUM_TARGET_GLES2
+    GL::Texture2DArray outputTextureArray{NoCreate};
+    if(data.array) {
+        outputTextureArray = GL::Texture2DArray{};
+        outputTextureArray.setMinificationFilter(GL::SamplerFilter::Nearest, GL::SamplerMipmap::Base)
+            .setMagnificationFilter(GL::SamplerFilter::Nearest)
+            .setStorage(1, outputTextureFormat, {data.size, data.layer + 1});
 
-    /* Fill the texture with some data to verify they don't affect the output
-       and aren't accidentally overwritten when running on just a
-       subrectangle */
-    output.setSubImage(0, {}, ImageView2D{outputPixelFormat, outputPixelType, data.size,
-    Containers::Array<char>{DirectInit, std::size_t(data.size.product()*GL::pixelFormatSize(outputPixelFormat, outputPixelType)), '\x66'}});
+        /* Fill the texture with some data to verify they don't affect the
+           output and aren't accidentally overwritten when running on just a
+           subrectangle */
+        outputTextureArray.setSubImage(0, {}, ImageView2D{outputPixelFormat, outputPixelType, data.size,
+        Containers::Array<char>{DirectInit, std::size_t(data.size.product()*(data.layer + 1)*GL::pixelFormatSize(outputPixelFormat, outputPixelType)), '\x66'}});
+    } else
+    #endif
+    {
+        outputTexture = GL::Texture2D{};
+        outputTexture.setMinificationFilter(GL::SamplerFilter::Nearest, GL::SamplerMipmap::Base)
+            .setMagnificationFilter(GL::SamplerFilter::Nearest)
+            .setStorage(1, outputTextureFormat, data.size);
 
-    DistanceField distanceField{32};
+        /* Fill the texture with some data to verify they don't affect the
+           output and aren't accidentally overwritten when running on just a
+           subrectangle */
+        outputTexture.setSubImage(0, {}, ImageView2D{outputPixelFormat, outputPixelType, data.size,
+        Containers::Array<char>{DirectInit, std::size_t(data.size.product()*GL::pixelFormatSize(outputPixelFormat, outputPixelType)), '\x66'}});
+    }
+
+    GL::Framebuffer outputFramebuffer{NoCreate};
+    if(data.framebuffer) {
+        /* Deliberately making the viewport the whole framebuffer -- the tool
+           should adjust it as appropriate and then revert back */
+        outputFramebuffer = GL::Framebuffer{{{}, data.size}};
+        outputFramebuffer.attachTexture(GL::Framebuffer::ColorAttachment(0), outputTexture, 0);
+    }
+
+    DistanceFieldGL distanceField{32};
     CORRADE_COMPARE(distanceField.radius(), 32);
 
     MAGNUM_VERIFY_NO_GL_ERROR();
 
-    distanceField(input, output, Range2Di::fromSize(data.offset, Vector2i{64})
-        #ifdef MAGNUM_TARGET_GLES
-        , inputImage->size()
+    if(data.framebuffer) {
+        #ifndef MAGNUM_TARGET_GLES
+        if(data.implicitOutputSize)
+            distanceField(input, outputFramebuffer,
+                Range2Di::fromSize(data.offset, Vector2i{64}));
+        else
         #endif
-        );
-
-    Containers::Optional<Image2D> actualOutputImage;
-    #ifndef MAGNUM_TARGET_GLES2
-    actualOutputImage = Image2D{PixelFormat::R8Unorm};
-    #elif !defined(MAGNUM_TARGET_WEBGL)
-    if(GL::Context::current().isExtensionSupported<GL::Extensions::EXT::texture_rg>())
-        actualOutputImage = Image2D{GL::PixelFormat::Red, GL::PixelType::UnsignedByte};
-    else
-        actualOutputImage = Image2D{PixelFormat::RGBA8Unorm};
-    #else
-    actualOutputImage = Image2D{PixelFormat::RGBA8Unorm};
-    #endif
-
-    /* Verify that the other data weren't overwritten if processing just a
-       subrange -- it should still have the original data kept */
-    if(data.offset.product()) {
-        DebugTools::textureSubImage(output, 0, Range2Di::fromSize({}, Vector2i{1}), *actualOutputImage);
-
-        MAGNUM_VERIFY_NO_GL_ERROR();
-
-        CORRADE_COMPARE(actualOutputImage->data()[0], '\x66');
+            distanceField(input, outputFramebuffer,
+                Range2Di::fromSize(data.offset, Vector2i{64}),
+                inputImage->size());
     }
-
-    DebugTools::textureSubImage(output, 0, Range2Di::fromSize(data.offset, Vector2i{64}), *actualOutputImage);
-
-    MAGNUM_VERIFY_NO_GL_ERROR();
-
-    if(!(_manager.loadState("AnyImageImporter") & PluginManager::LoadState::Loaded) ||
-       !(_manager.loadState("TgaImporter") & PluginManager::LoadState::Loaded))
-        CORRADE_SKIP("AnyImageImporter / TgaImporter plugins not found.");
-
-    /* Flip the output back */
-    Containers::StridedArrayView3D<char> pixels3 = actualOutputImage->pixels();
-    if(data.flipX)
-        Utility::flipInPlace<1>(pixels3);
-    if(data.flipY)
-        Utility::flipInPlace<0>(pixels3);
-
-    /* Use just the first channel if the format is RGBA */
-    Containers::StridedArrayView2D<UnsignedByte> pixels;
-    if(actualOutputImage->format() == PixelFormat::RGBA8Unorm)
-        pixels = Containers::arrayCast<2, Color4ub>(pixels3).slice(&Color4ub::r);
-    else
-        pixels = Containers::arrayCast<2, UnsignedByte>(pixels3);
-
-    CORRADE_COMPARE_WITH(
-        pixels,
-        Utility::Path::join(_testDir, "output.tga"),
-        /* Some mobile GPUs have slight (off-by-one) rounding errors compared
-           to the ground truth, but it's just a very small amount of pixels
-           (20-50 out of the total 4k pixels, iOS/WebGL has slightly more).
-           That's okay. It's also possible that the ground truth itself has
-           rounding errors ;) */
-        (DebugTools::CompareImageToFile{_manager, 1.0f, 0.178f}));
-}
-
-void DistanceFieldGLTest::runFramebuffer() {
-    auto&& data = RunData[testCaseInstanceId()];
-    setTestCaseDescription(data.name);
-
-    /* Like runTexture(), except that the it's using the framebuffer overload.
-       It should give the same results even without having to explicitly set
-       anything on the framebuffer. */
-
-    Containers::Pointer<Trade::AbstractImporter> importer;
-    if(!(importer = _manager.loadAndInstantiate("TgaImporter")))
-        CORRADE_SKIP("TgaImporter plugin not found.");
-
-    CORRADE_VERIFY(importer->openFile(Utility::Path::join(_testDir, "input.tga")));
-    CORRADE_COMPARE(importer->image2DCount(), 1);
-    Containers::Optional<Trade::ImageData2D> inputImage = importer->image2D(0);
-    CORRADE_VERIFY(inputImage);
-    CORRADE_COMPARE(inputImage->format(), PixelFormat::R8Unorm);
-
-    /* Flip the input if desired */
-    if(data.flipX)
-        Utility::flipInPlace<1>(inputImage->mutablePixels());
-    if(data.flipY)
-        Utility::flipInPlace<0>(inputImage->mutablePixels());
-
     #ifndef MAGNUM_TARGET_GLES2
-    const GL::TextureFormat inputFormat = GL::TextureFormat::R8;
-    #elif !defined(MAGNUM_TARGET_WEBGL)
-    GL::TextureFormat inputFormat;
-    if(GL::Context::current().isExtensionSupported<GL::Extensions::EXT::texture_rg>()) {
-        CORRADE_INFO("Using" << GL::Extensions::EXT::texture_rg::string());
-        inputFormat = GL::TextureFormat::R8;
-    } else {
-        inputFormat = GL::TextureFormat::Luminance; /** @todo Luminance8 */
-    }
-    #else
-    const GL::TextureFormat inputFormat = GL::TextureFormat::Luminance;
-    #endif
-
-    GL::Texture2D input;
-    input.setMinificationFilter(GL::SamplerFilter::Nearest, GL::SamplerMipmap::Base)
-        .setMagnificationFilter(GL::SamplerFilter::Nearest)
-        .setStorage(1, inputFormat, inputImage->size());
-
-    #if !defined(MAGNUM_TARGET_GLES2) || defined(MAGNUM_TARGET_WEBGL)
-    input.setSubImage(0, {}, *inputImage);
-    #else
-    if(GL::Context::current().isExtensionSupported<GL::Extensions::EXT::texture_rg>())
-        input.setSubImage(0, {}, ImageView2D{inputImage->storage(), GL::PixelFormat::Red, GL::PixelType::UnsignedByte, inputImage->size(), inputImage->data()});
-    else
-        input.setSubImage(0, {}, *inputImage);
-    #endif
-
-    #ifndef MAGNUM_TARGET_GLES2
-    const GL::TextureFormat outputFormat = GL::TextureFormat::R8;
-    #elif !defined(MAGNUM_TARGET_WEBGL)
-    GL::TextureFormat outputFormat;
-    if(GL::Context::current().isExtensionSupported<GL::Extensions::EXT::texture_rg>())
-        outputFormat = GL::TextureFormat::R8;
-    else
-        outputFormat = GL::TextureFormat::RGBA;
-    #else
-    const GL::TextureFormat outputFormat = GL::TextureFormat::RGBA;
-    #endif
-
-    GL::Texture2D outputTexture;
-    outputTexture.setMinificationFilter(GL::SamplerFilter::Nearest, GL::SamplerMipmap::Base)
-        .setMagnificationFilter(GL::SamplerFilter::Nearest)
-        .setStorage(1, outputFormat, data.size);
-
-    /* Deliberately making the viewport the whole framebuffer -- the tool
-       should adjust it as appropriate and then revert back */
-    GL::Framebuffer output{{{}, data.size}};
-    output.attachTexture(GL::Framebuffer::ColorAttachment(0), outputTexture, 0);
-
-    /* Clear the framebuffer to some data to verify it's not getting cleared
-       again inside, stomping on existing data. Use the statless clear command
-       if possible to avoid the clear color getting accidentally reused for a
-       clear inside, making the test wrongly pass */
-    #ifndef MAGNUM_TARGET_GLES2
-    output.clearColor(0, 0x667788_rgbf);
-    #else
-    GL::Renderer::setClearColor(0x667788_rgbf);
-    output.clear(GL::FramebufferClear::Color);
-    /* Same as in GL::Renderer::initializeContextBasedFunctionality() */
-    GL::Renderer::setClearColor(0x1f1f1f_rgbf);
-    #endif
-
-    DistanceField distanceField{32};
-    CORRADE_COMPARE(distanceField.radius(), 32);
-
-    MAGNUM_VERIFY_NO_GL_ERROR();
-
-    distanceField(input, output, Range2Di::fromSize(data.offset, Vector2i{64})
-        #ifdef MAGNUM_TARGET_GLES
-        , inputImage->size()
+    else if(data.array) {
+        #ifndef MAGNUM_TARGET_GLES
+        if(data.implicitOutputSize)
+            distanceField(input, outputTextureArray, data.layer,
+                Range2Di::fromSize(data.offset, Vector2i{64}));
+        else
         #endif
-        );
+            distanceField(input, outputTextureArray, data.layer,
+                Range2Di::fromSize(data.offset, Vector2i{64}),
+                inputImage->size());
+    } else
+    #endif
+    {
+        #ifndef MAGNUM_TARGET_GLES
+        if(data.implicitOutputSize)
+            distanceField(input, outputTexture,
+                Range2Di::fromSize(data.offset, Vector2i{64}));
+        else
+        #endif
+            distanceField(input, outputTexture,
+                Range2Di::fromSize(data.offset, Vector2i{64}),
+                inputImage->size());
+    }
 
     /* The viewport should stay as it was before */
-    CORRADE_COMPARE(output.viewport(), (Range2Di{{}, data.size}));
+    if(data.framebuffer)
+        CORRADE_COMPARE(outputFramebuffer.viewport(), (Range2Di{{}, data.size}));
 
     Containers::Optional<Image2D> actualOutputImage;
     #ifndef MAGNUM_TARGET_GLES2
@@ -418,14 +373,24 @@ void DistanceFieldGLTest::runFramebuffer() {
     /* Verify that the other data weren't overwritten if processing just a
        subrange -- it should still have the original data kept */
     if(data.offset.product()) {
-        DebugTools::textureSubImage(outputTexture, 0, Range2Di::fromSize({}, Vector2i{1}), *actualOutputImage);
+        #ifndef MAGNUM_TARGET_GLES2
+        if(data.array)
+            DebugTools::textureSubImage(outputTextureArray, 0, data.layer, Range2Di::fromSize({}, Vector2i{1}), *actualOutputImage);
+        else
+        #endif
+            DebugTools::textureSubImage(outputTexture, 0, Range2Di::fromSize({}, Vector2i{1}), *actualOutputImage);
 
         MAGNUM_VERIFY_NO_GL_ERROR();
 
         CORRADE_COMPARE(actualOutputImage->data()[0], '\x66');
     }
 
-    DebugTools::textureSubImage(outputTexture, 0, Range2Di::fromSize(data.offset, Vector2i{64}), *actualOutputImage);
+    #ifndef MAGNUM_TARGET_GLES2
+    if(data.array)
+        DebugTools::textureSubImage(outputTextureArray, 0, data.layer, Range2Di::fromSize(data.offset, Vector2i{64}), *actualOutputImage);
+    else
+    #endif
+        DebugTools::textureSubImage(outputTexture, 0, Range2Di::fromSize(data.offset, Vector2i{64}), *actualOutputImage);
 
     MAGNUM_VERIFY_NO_GL_ERROR();
 
@@ -447,6 +412,10 @@ void DistanceFieldGLTest::runFramebuffer() {
     else
         pixels = Containers::arrayCast<2, UnsignedByte>(pixels3);
 
+    #ifdef MAGNUM_TARGET_GLES
+    CORRADE_EXPECT_FAIL_IF(data.layer != 0 && GL::Context::current().detectedDriver() >= GL::Context::DetectedDriver::SwiftShader,
+        "SwiftShader is trash and doesn't implement reading from non-zero array layers.");
+    #endif
     CORRADE_COMPARE_WITH(
         pixels,
         Utility::Path::join(_testDir, "output.tga"),
@@ -466,54 +435,87 @@ void DistanceFieldGLTest::formatNotDrawable() {
         CORRADE_SKIP(GL::Extensions::EXT::texture_shared_exponent::string() << "not supported, can't test");
     #endif
 
+    /* Not using GL::textureFormat(PixelFormat::R8Unorm) as that could pass
+       an unsized format to glTexStorage() on ES2, causing a GL error */
+    #ifndef MAGNUM_TARGET_GLES2
+    const GL::TextureFormat inputFormat = GL::TextureFormat::R8;
+    #elif !defined(MAGNUM_TARGET_WEBGL)
+    GL::TextureFormat inputFormat;
+    if(GL::Context::current().isExtensionSupported<GL::Extensions::EXT::texture_rg>()) {
+        CORRADE_INFO("Using" << GL::Extensions::EXT::texture_rg::string());
+        inputFormat = GL::TextureFormat::R8;
+    } else {
+        inputFormat = GL::TextureFormat::Luminance; /** @todo Luminance8 */
+    }
+    #else
+    const GL::TextureFormat inputFormat = GL::TextureFormat::Luminance;
+    #endif
+
     GL::Texture2D input;
     input.setMinificationFilter(GL::SamplerFilter::Nearest, GL::SamplerMipmap::Base)
         .setMagnificationFilter(GL::SamplerFilter::Nearest)
-        .setStorage(1, GL::textureFormat(PixelFormat::R8Unorm), {64, 64});
+        .setStorage(1, inputFormat, {64, 64});
 
+    /* Similarly in this case */
     GL::Texture2D output;
     #ifdef MAGNUM_TARGET_GLES2
     output.setImage(0, GL::TextureFormat::Luminance, ImageView2D{GL::PixelFormat::Luminance, GL::PixelType::UnsignedByte, Vector2i{4}});
     #else
-    output.setImage(0, GL::TextureFormat::RGB9E5, ImageView2D{GL::PixelFormat::RGB, GL::PixelType::UnsignedInt5999Rev, Vector2i{4}});
+    output.setStorage(1, GL::TextureFormat::RGB9E5, {4, 4});
     #endif
 
-    DistanceField distanceField{4};
+    DistanceFieldGL distanceField{4};
 
-    std::ostringstream out;
+    Containers::String out;
     Error redirectError{&out};
     distanceField(input, output, {{}, Vector2i{4}}
         #ifdef MAGNUM_TARGET_GLES
         , Vector2i{64}
         #endif
         );
+    MAGNUM_VERIFY_NO_GL_ERROR();
     #ifndef MAGNUM_TARGET_GLES
-    CORRADE_COMPARE(out.str(), "TextureTools::DistanceField: output texture format not framebuffer-drawable: GL::Framebuffer::Status::Unsupported\n");
+    /* NV drivers print the same error on both desktop and ES */
+    if(GL::Context::current().detectedDriver() & GL::Context::DetectedDriver::NVidia)
+        CORRADE_COMPARE(out, "TextureTools::DistanceFieldGL: output texture format not framebuffer-drawable: GL::Framebuffer::Status::IncompleteAttachment\n");
+    else
+        CORRADE_COMPARE(out, "TextureTools::DistanceFieldGL: output texture format not framebuffer-drawable: GL::Framebuffer::Status::Unsupported\n");
     #else
-    CORRADE_COMPARE(out.str(), "TextureTools::DistanceField: output texture format not framebuffer-drawable: GL::Framebuffer::Status::IncompleteAttachment\n");
+    CORRADE_COMPARE(out, "TextureTools::DistanceFieldGL: output texture format not framebuffer-drawable: GL::Framebuffer::Status::IncompleteAttachment\n");
     #endif
 }
 
 void DistanceFieldGLTest::sizeRatioNotMultipleOfTwo() {
     CORRADE_SKIP_IF_NO_ASSERT();
 
-    #ifndef MAGNUM_TARGET_GLES
-    if(!GL::Context::current().isExtensionSupported<GL::Extensions::EXT::texture_shared_exponent>())
-        CORRADE_SKIP(GL::Extensions::EXT::texture_shared_exponent::string() << "not supported, can't test");
+    /* Not using GL::textureFormat(PixelFormat::R8Unorm) as that could pass
+       an unsized format to glTexStorage() on ES2, causing a GL error */
+    #ifndef MAGNUM_TARGET_GLES2
+    const GL::TextureFormat inputFormat = GL::TextureFormat::R8;
+    #elif !defined(MAGNUM_TARGET_WEBGL)
+    GL::TextureFormat inputFormat;
+    if(GL::Context::current().isExtensionSupported<GL::Extensions::EXT::texture_rg>()) {
+        CORRADE_INFO("Using" << GL::Extensions::EXT::texture_rg::string());
+        inputFormat = GL::TextureFormat::R8;
+    } else {
+        inputFormat = GL::TextureFormat::Luminance; /** @todo Luminance8 */
+    }
+    #else
+    const GL::TextureFormat inputFormat = GL::TextureFormat::Luminance;
     #endif
 
     GL::Texture2D input;
-    input.setMinificationFilter(GL::SamplerFilter::Nearest, GL::SamplerMipmap::Base)
-        .setMagnificationFilter(GL::SamplerFilter::Nearest)
-        .setStorage(1, GL::textureFormat(PixelFormat::R8Unorm), {23*14, 23*14});
+    input.setStorage(1, inputFormat, {23*14, 23*14});
 
+    /* Similarly in this case */
     GL::Texture2D output;
+    #ifdef MAGNUM_TARGET_GLES2
+    output.setImage(0, GL::TextureFormat::RGBA, Image2D{GL::PixelFormat::RGBA, GL::PixelType::UnsignedByte, {23, 23}, Containers::Array<char>{NoInit, 23*23*4}});
+    #else
     output.setStorage(1, GL::textureFormat(PixelFormat::RGBA8Unorm), {23, 23});
+    #endif
 
-    GL::Texture2D outputInvalid;
-    outputInvalid.setStorage(1, GL::textureFormat(PixelFormat::RGBA8Unorm), {23*2, 23*2});
-
-    DistanceField distanceField{4};
+    DistanceFieldGL distanceField{4};
 
     /* This should be fine */
     distanceField(input, output, {{}, Vector2i{23}}
@@ -522,7 +524,7 @@ void DistanceFieldGLTest::sizeRatioNotMultipleOfTwo() {
         #endif
         );
 
-    std::ostringstream out;
+    Containers::String out;
     Error redirectError{&out};
     distanceField(input, output, {{}, Vector2i{23*2}}
         #ifdef MAGNUM_TARGET_GLES
@@ -551,16 +553,20 @@ void DistanceFieldGLTest::sizeRatioNotMultipleOfTwo() {
         , Vector2i{23*14}
         #endif
         );
-    CORRADE_COMPARE(out.str(),
-        "TextureTools::DistanceField: expected input and output size ratio to be a multiple of 2, got {322, 322} and {46, 46}\n"
-        "TextureTools::DistanceField: expected input and output size ratio to be a multiple of 2, got {322, 322} and {46, 23}\n"
-        "TextureTools::DistanceField: expected input and output size ratio to be a multiple of 2, got {322, 322} and {23, 46}\n"
-        "TextureTools::DistanceField: expected input and output size ratio to be a multiple of 2, got {322, 322} and {22, 23}\n"
-        "TextureTools::DistanceField: expected input and output size ratio to be a multiple of 2, got {322, 322} and {23, 22}\n");
+    MAGNUM_VERIFY_NO_GL_ERROR();
+    CORRADE_COMPARE(out,
+        "TextureTools::DistanceFieldGL: expected input and output size ratio to be a multiple of 2, got {322, 322} and {46, 46}\n"
+        "TextureTools::DistanceFieldGL: expected input and output size ratio to be a multiple of 2, got {322, 322} and {46, 23}\n"
+        "TextureTools::DistanceFieldGL: expected input and output size ratio to be a multiple of 2, got {322, 322} and {23, 46}\n"
+        "TextureTools::DistanceFieldGL: expected input and output size ratio to be a multiple of 2, got {322, 322} and {22, 23}\n"
+        "TextureTools::DistanceFieldGL: expected input and output size ratio to be a multiple of 2, got {322, 322} and {23, 22}\n");
 }
 
 #ifndef MAGNUM_TARGET_WEBGL
 void DistanceFieldGLTest::benchmark() {
+    auto&& data = BenchmarkData[testCaseInstanceId()];
+    setTestCaseDescription(data.name);
+
     #ifdef MAGNUM_TARGET_GLES
     if(!GL::Context::current().isExtensionSupported<GL::Extensions::EXT::disjoint_timer_query>())
         CORRADE_SKIP(GL::Extensions::EXT::disjoint_timer_query::string() << "is not supported, can't benchmark");
@@ -600,8 +606,10 @@ void DistanceFieldGLTest::benchmark() {
         input.setSubImage(0, {}, *inputImage);
     #endif
 
+    /* On ES2 the format selection is too annoying, just skip the variants
+       altogether and pick *some* format in the function itself */
     #ifndef MAGNUM_TARGET_GLES2
-    const GL::TextureFormat outputFormat = GL::TextureFormat::R8;
+    const GL::TextureFormat outputFormat = data.format;
     #else
     GL::TextureFormat outputFormat;
     if(GL::Context::current().isExtensionSupported<GL::Extensions::EXT::texture_rg>())
@@ -620,7 +628,7 @@ void DistanceFieldGLTest::benchmark() {
 
     MAGNUM_VERIFY_NO_GL_ERROR();
 
-    DistanceField distanceField{32};
+    DistanceFieldGL distanceField{32};
 
     CORRADE_BENCHMARK(50) {
         distanceField(input, framebuffer, {{}, Vector2i{64}}

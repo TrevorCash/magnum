@@ -2,7 +2,8 @@
     This file is part of Magnum.
 
     Copyright © 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019,
-                2020, 2021, 2022, 2023 Vladimír Vondruš <mosra@centrum.cz>
+                2020, 2021, 2022, 2023, 2024, 2025
+              Vladimír Vondruš <mosra@centrum.cz>
 
     Permission is hereby granted, free of charge, to any person obtaining a
     copy of this software and associated documentation files (the "Software"),
@@ -23,32 +24,51 @@
     DEALINGS IN THE SOFTWARE.
 */
 
+#include <Corrade/Containers/String.h>
 #include <Corrade/TestSuite/Tester.h>
 
-#include "Magnum/Text/GlyphCache.h"
+#include "Magnum/Text/RendererGL.h"
 
 namespace Magnum { namespace Text { namespace Test { namespace {
 
-struct GlyphCacheTest: TestSuite::Tester {
-    explicit GlyphCacheTest();
+struct RendererGL_Test: TestSuite::Tester {
+    explicit RendererGL_Test();
+
+    void debugFlag();
+    void debugFlags();
 
     void constructNoCreate();
 };
 
-GlyphCacheTest::GlyphCacheTest() {
-    addTests({&GlyphCacheTest::constructNoCreate});
+RendererGL_Test::RendererGL_Test() {
+    addTests({&RendererGL_Test::debugFlag,
+              &RendererGL_Test::debugFlags,
+
+              &RendererGL_Test::constructNoCreate});
 }
 
-void GlyphCacheTest::constructNoCreate() {
-    GlyphCache cache{NoCreate};
+void RendererGL_Test::debugFlag() {
+    Containers::String out;
+    Debug{&out} << RendererGLFlag::GlyphPositionsClusters << RendererGLFlag(0xca);
+    CORRADE_COMPARE(out, "Text::RendererGLFlag::GlyphPositionsClusters Text::RendererGLFlag(0xca)\n");
+}
 
-    /* Shouldn't crash or try to acces GL */
+void RendererGL_Test::debugFlags() {
+    Containers::String out;
+    Debug{&out} << (RendererGLFlag::GlyphPositionsClusters|RendererGLFlag(0xf0)) << RendererGLFlags{};
+    CORRADE_COMPARE(out, "Text::RendererGLFlag::GlyphPositionsClusters|Text::RendererGLFlag(0xf0) Text::RendererGLFlags{}\n");
+}
+
+void RendererGL_Test::constructNoCreate() {
+    RendererGL renderer{NoCreate};
+
+    /* Shouldn't crash */
     CORRADE_VERIFY(true);
 
     /* Implicit construction is not allowed */
-    CORRADE_VERIFY(!std::is_convertible<NoCreateT, GlyphCache>::value);
+    CORRADE_VERIFY(!std::is_convertible<NoCreateT, RendererGL>::value);
 }
 
 }}}}
 
-CORRADE_TEST_MAIN(Magnum::Text::Test::GlyphCacheTest)
+CORRADE_TEST_MAIN(Magnum::Text::Test::RendererGL_Test)

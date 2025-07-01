@@ -2,7 +2,8 @@
     This file is part of Magnum.
 
     Copyright © 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019,
-                2020, 2021, 2022, 2023 Vladimír Vondruš <mosra@centrum.cz>
+                2020, 2021, 2022, 2023, 2024, 2025
+              Vladimír Vondruš <mosra@centrum.cz>
 
     Permission is hereby granted, free of charge, to any person obtaining a
     copy of this software and associated documentation files (the "Software"),
@@ -23,12 +24,10 @@
     DEALINGS IN THE SOFTWARE.
 */
 
-#include <sstream>
 #include <Corrade/Containers/ArrayTuple.h>
 #include <Corrade/TestSuite/Tester.h>
 #include <Corrade/TestSuite/Compare/StringToFile.h>
 #include <Corrade/Utility/Algorithms.h>
-#include <Corrade/Utility/DebugStl.h>
 #include <Corrade/Utility/Path.h>
 
 #include "Magnum/Math/CubicHermite.h"
@@ -206,10 +205,10 @@ void SceneConverterImplementationTest::converterInfo() {
         Debug{} << "======================== visual color verification end =========================";
     }
 
-    std::ostringstream out;
+    Containers::String out;
     Debug redirectOutput{&out};
     Implementation::printSceneConverterInfo(Debug::Flag::DisableColors, *converter);
-    CORRADE_COMPARE(out.str(),
+    CORRADE_COMPARE(out,
         "Plugin name: AnySceneConverter\n"
         "Features:\n"
         "  ConvertMeshToFile\n"
@@ -230,10 +229,10 @@ void SceneConverterImplementationTest::infoEmpty() {
 
     std::chrono::high_resolution_clock::duration time;
 
-    std::ostringstream out;
+    Containers::String out;
     Debug redirectOutput{&out};
     CORRADE_VERIFY(Implementation::printInfo(Debug::Flag::DisableColors, {}, _infoArgs, importer, time) == false);
-    CORRADE_COMPARE(out.str(), "");
+    CORRADE_COMPARE(out, "");
 }
 
 void SceneConverterImplementationTest::infoScenesObjects() {
@@ -331,10 +330,10 @@ void SceneConverterImplementationTest::infoScenesObjects() {
         Debug{} << "======================== visual color verification end =========================";
     }
 
-    std::ostringstream out;
+    Containers::String out;
     Debug redirectOutput{&out};
     CORRADE_VERIFY(Implementation::printInfo(Debug::Flag::DisableColors, {}, _infoArgs, importer, time) == false);
-    CORRADE_COMPARE_AS(out.str(),
+    CORRADE_COMPARE_AS(out,
         Utility::Path::join({SCENETOOLS_TEST_DIR, "SceneConverterImplementationTestFiles", data.expected}),
         TestSuite::Compare::StringToFile);
 }
@@ -412,10 +411,10 @@ void SceneConverterImplementationTest::infoAnimations() {
         Debug{} << "======================== visual color verification end =========================";
     }
 
-    std::ostringstream out;
+    Containers::String out;
     Debug redirectOutput{&out};
     CORRADE_VERIFY(Implementation::printInfo(Debug::Flag::DisableColors, {}, _infoArgs, importer, time) == false);
-    CORRADE_COMPARE_AS(out.str(),
+    CORRADE_COMPARE_AS(out,
         Utility::Path::join(SCENETOOLS_TEST_DIR, "SceneConverterImplementationTestFiles/info-animations.txt"),
         TestSuite::Compare::StringToFile);
 }
@@ -485,10 +484,10 @@ void SceneConverterImplementationTest::infoSkins() {
         Debug{} << "======================== visual color verification end =========================";
     }
 
-    std::ostringstream out;
+    Containers::String out;
     Debug redirectOutput{&out};
     CORRADE_VERIFY(Implementation::printInfo(Debug::Flag::DisableColors, {}, _infoArgs, importer, time) == false);
-    CORRADE_COMPARE_AS(out.str(),
+    CORRADE_COMPARE_AS(out,
         Utility::Path::join(SCENETOOLS_TEST_DIR, "SceneConverterImplementationTestFiles/info-skins.txt"),
         TestSuite::Compare::StringToFile);
 }
@@ -541,10 +540,10 @@ void SceneConverterImplementationTest::infoLights() {
         Debug{} << "======================== visual color verification end =========================";
     }
 
-    std::ostringstream out;
+    Containers::String out;
     Debug redirectOutput{&out};
     CORRADE_VERIFY(Implementation::printInfo(Debug::Flag::DisableColors, false, _infoArgs, importer, time) == false);
-    CORRADE_COMPARE_AS(out.str(),
+    CORRADE_COMPARE_AS(out,
         Utility::Path::join(SCENETOOLS_TEST_DIR, "SceneConverterImplementationTestFiles/info-lights.txt"),
         TestSuite::Compare::StringToFile);
 }
@@ -600,10 +599,10 @@ void SceneConverterImplementationTest::infoCameras() {
         Debug{} << "======================== visual color verification end =========================";
     }
 
-    std::ostringstream out;
+    Containers::String out;
     Debug redirectOutput{&out};
     CORRADE_VERIFY(Implementation::printInfo(Debug::Flag::DisableColors, false, _infoArgs, importer, time) == false);
-    CORRADE_COMPARE_AS(out.str(),
+    CORRADE_COMPARE_AS(out,
         Utility::Path::join(SCENETOOLS_TEST_DIR, "SceneConverterImplementationTestFiles/info-cameras.txt"),
         TestSuite::Compare::StringToFile);
 }
@@ -626,7 +625,7 @@ void SceneConverterImplementationTest::infoMaterials() {
             if(id == 0) return Trade::MaterialData{Trade::MaterialType::PbrMetallicRoughness, {
                 {Trade::MaterialAttribute::BaseColor, 0x3bd26799_rgbaf},
                 {Trade::MaterialAttribute::DoubleSided, true},
-                {Trade::MaterialAttribute::EmissiveColor, 0xe9eca_rgbf},
+                {Trade::MaterialAttribute::EmissiveColor, 0x0e9eca_rgbf},
                 {Trade::MaterialAttribute::RoughnessTexture, 67u},
                 {Trade::MaterialAttribute::RoughnessTextureMatrix, Matrix3::translation({0.25f, 0.75f})},
                 {Trade::MaterialAttribute::RoughnessTextureSwizzle, Trade::MaterialTextureSwizzle::B},
@@ -667,10 +666,10 @@ void SceneConverterImplementationTest::infoMaterials() {
         Debug{} << "======================== visual color verification end =========================";
     }
 
-    std::ostringstream out;
+    Containers::String out;
     Debug redirectOutput{&out};
     CORRADE_VERIFY(Implementation::printInfo(Debug::Flag::DisableColors, false, _infoArgs, importer, time) == false);
-    CORRADE_COMPARE_AS(out.str(),
+    CORRADE_COMPARE_AS(out,
         Utility::Path::join(SCENETOOLS_TEST_DIR, "SceneConverterImplementationTestFiles/info-materials.txt"),
         TestSuite::Compare::StringToFile);
 }
@@ -767,10 +766,10 @@ void SceneConverterImplementationTest::infoMeshes() {
         Debug{} << "======================== visual color verification end =========================";
     }
 
-    std::ostringstream out;
+    Containers::String out;
     Debug redirectOutput{&out};
     CORRADE_VERIFY(Implementation::printInfo(Debug::Flag::DisableColors, false, _infoArgs, importer, time) == false);
-    CORRADE_COMPARE_AS(out.str(),
+    CORRADE_COMPARE_AS(out,
         Utility::Path::join(SCENETOOLS_TEST_DIR, "SceneConverterImplementationTestFiles/info-meshes.txt"),
         TestSuite::Compare::StringToFile);
 }
@@ -849,10 +848,10 @@ void SceneConverterImplementationTest::infoMeshesBounds() {
         Debug{} << "======================== visual color verification end =========================";
     }
 
-    std::ostringstream out;
+    Containers::String out;
     Debug redirectOutput{&out};
     CORRADE_VERIFY(Implementation::printInfo(Debug::Flag::DisableColors, false, _infoArgs, importer, time) == false);
-    CORRADE_COMPARE_AS(out.str(),
+    CORRADE_COMPARE_AS(out,
         Utility::Path::join(SCENETOOLS_TEST_DIR, "SceneConverterImplementationTestFiles/info-meshes-bounds.txt"),
         TestSuite::Compare::StringToFile);
 }
@@ -907,10 +906,10 @@ void SceneConverterImplementationTest::infoTextures() {
         Debug{} << "======================== visual color verification end =========================";
     }
 
-    std::ostringstream out;
+    Containers::String out;
     Debug redirectOutput{&out};
     CORRADE_VERIFY(Implementation::printInfo(Debug::Flag::DisableColors, false, _infoArgs, importer, time) == false);
-    CORRADE_COMPARE_AS(out.str(),
+    CORRADE_COMPARE_AS(out,
         Utility::Path::join(SCENETOOLS_TEST_DIR, "SceneConverterImplementationTestFiles/info-textures.txt"),
         TestSuite::Compare::StringToFile);
 }
@@ -944,10 +943,10 @@ void SceneConverterImplementationTest::infoImages() {
         Debug{} << "======================== visual color verification end =========================";
     }
 
-    std::ostringstream out;
+    Containers::String out;
     Debug redirectOutput{&out};
     CORRADE_VERIFY(Implementation::printInfo(Debug::Flag::DisableColors, false, _infoArgs, importer, time) == false);
-    CORRADE_COMPARE_AS(out.str(),
+    CORRADE_COMPARE_AS(out,
         Utility::Path::join(SCENETOOLS_TEST_DIR, "SceneConverterImplementationTestFiles/info-images.txt"),
         TestSuite::Compare::StringToFile);
 }
@@ -1241,10 +1240,10 @@ void SceneConverterImplementationTest::infoReferenceCount() {
         Debug{} << "======================== visual color verification end =========================";
     }
 
-    std::ostringstream out;
+    Containers::String out;
     Debug redirectOutput{&out};
     CORRADE_VERIFY(Implementation::printInfo(Debug::Flag::DisableColors, false, _infoArgs, importer, time) == false);
-    CORRADE_COMPARE_AS(out.str(),
+    CORRADE_COMPARE_AS(out,
         Utility::Path::join(SCENETOOLS_TEST_DIR, "SceneConverterImplementationTestFiles/info-references.txt"),
         TestSuite::Compare::StringToFile);
 }
@@ -1329,12 +1328,12 @@ void SceneConverterImplementationTest::infoError() {
 
     std::chrono::high_resolution_clock::duration time;
 
-    std::ostringstream out;
+    Containers::String out;
     Debug redirectOutput{&out};
     Error redirectError{&out};
     /* It should return a failure */
     CORRADE_VERIFY(Implementation::printInfo(Debug::Flag::DisableColors, {}, _infoArgs, importer, time) == true);
-    CORRADE_COMPARE(out.str(),
+    CORRADE_COMPARE(out,
         /* It should not exit after first error... */
         "Scene 0 error!\n"
         "Can't import scene 0\n"

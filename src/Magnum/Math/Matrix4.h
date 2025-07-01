@@ -4,7 +4,8 @@
     This file is part of Magnum.
 
     Copyright © 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019,
-                2020, 2021, 2022, 2023 Vladimír Vondruš <mosra@centrum.cz>
+                2020, 2021, 2022, 2023, 2024, 2025
+              Vladimír Vondruš <mosra@centrum.cz>
 
     Permission is hereby granted, free of charge, to any person obtaining a
     copy of this software and associated documentation files (the "Software"),
@@ -178,7 +179,7 @@ template<class T> class Matrix4: public Matrix4x4<T> {
          *      \end{pmatrix}
          * @f]
          * @see @ref rotation() const, @ref Quaternion::rotation(),
-         *      @ref DualQuaternion::rotation(), @ref Matrix3::rotation(Rad),
+         *      @ref DualQuaternion::rotation(), @ref Matrix3::rotation(Rad<T>),
          *      @ref Vector3::xAxis(), @ref Vector3::yAxis(),
          *      @ref Vector3::zAxis(), @ref Vector::isNormalized()
          */
@@ -196,9 +197,9 @@ template<class T> class Matrix4: public Matrix4x4<T> {
          *          0 &          0 &           0 & 1
          *      \end{pmatrix}
          * @f]
-         * @see @ref rotation(Rad, const Vector3<T>&), @ref rotationY(),
+         * @see @ref rotation(Rad<T>, const Vector3<T>&), @ref rotationY(),
          *      @ref rotationZ(), @ref rotation() const,
-         *      @ref Quaternion::rotation(), @ref Matrix3::rotation(Rad)
+         *      @ref Quaternion::rotation(), @ref Matrix3::rotation(Rad<T>)
          */
         static Matrix4<T> rotationX(Rad<T> angle);
 
@@ -214,9 +215,9 @@ template<class T> class Matrix4: public Matrix4x4<T> {
          *                    0 & 0 &          0 & 1
          *      \end{pmatrix}
          * @f]
-         * @see @ref rotation(Rad, const Vector3<T>&), @ref rotationX(),
+         * @see @ref rotation(Rad<T>, const Vector3<T>&), @ref rotationX(),
          *      @ref rotationZ(), @ref rotation() const,
-         *      @ref Quaternion::rotation(), @ref Matrix3::rotation(Rad)
+         *      @ref Quaternion::rotation(), @ref Matrix3::rotation(Rad<T>)
          */
         static Matrix4<T> rotationY(Rad<T> angle);
 
@@ -232,9 +233,9 @@ template<class T> class Matrix4: public Matrix4x4<T> {
          *                   0 &           0 & 0 & 1
          *      \end{pmatrix}
          * @f]
-         * @see @ref rotation(Rad, const Vector3<T>&), @ref rotationX(),
+         * @see @ref rotation(Rad<T>, const Vector3<T>&), @ref rotationX(),
          *      @ref rotationY(), @ref rotation() const,
-         *      @ref Quaternion::rotation(), @ref Matrix3::rotation(Rad)
+         *      @ref Quaternion::rotation(), @ref Matrix3::rotation(Rad<T>)
          */
         static Matrix4<T> rotationZ(Rad<T> angle);
 
@@ -566,6 +567,14 @@ template<class T> class Matrix4: public Matrix4x4<T> {
 
         /** @brief Construct with one value for all elements */
         constexpr explicit Matrix4(T value) noexcept: Matrix4x4<T>{value} {}
+
+        /** @copydoc Matrix::Matrix(const T(&)[cols_][rows_]) */
+        #if !defined(CORRADE_TARGET_GCC) || defined(CORRADE_TARGET_CLANG) || __GNUC__ >= 5
+        template<std::size_t cols_, std::size_t rows_> constexpr explicit Matrix4(const T(&data)[cols_][rows_]) noexcept: Matrix4x4<T>{data} {}
+        #else
+        /* GCC 4.8 workaround, see the RectangularMatrix base for details */
+        constexpr explicit Matrix4(const T(&data)[4][4]) noexcept: Matrix4x4<T>{data} {}
+        #endif
 
         /** @copydoc Matrix::Matrix(const RectangularMatrix<size, size, U>&) */
         template<class U> constexpr explicit Matrix4(const RectangularMatrix<4, 4, U>& other) noexcept: Matrix4x4<T>(other) {}
@@ -1189,12 +1198,12 @@ template<class T> class Matrix4: public Matrix4x4<T> {
             return transformed.xyz()/transformed.w();
         }
 
-        MAGNUM_RECTANGULARMATRIX_SUBCLASS_IMPLEMENTATION(4, 4, Matrix4<T>)
-        MAGNUM_MATRIX_SUBCLASS_IMPLEMENTATION(4, Matrix4, Vector4)
+        _MAGNUM_RECTANGULARMATRIX_SUBCLASS_IMPLEMENTATION(4, 4, Matrix4<T>)
+        _MAGNUM_MATRIX_SUBCLASS_IMPLEMENTATION(4, Matrix4, Vector4)
 };
 
 #ifndef DOXYGEN_GENERATING_OUTPUT
-MAGNUM_MATRIXn_OPERATOR_IMPLEMENTATION(4, Matrix4)
+_MAGNUM_MATRIXn_OPERATOR_IMPLEMENTATION(4, Matrix4)
 #endif
 
 template<class T> Matrix4<T> Matrix4<T>::rotation(const Rad<T> angle, const Vector3<T>& normalizedAxis) {

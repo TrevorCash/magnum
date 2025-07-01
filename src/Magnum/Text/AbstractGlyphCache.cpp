@@ -2,7 +2,8 @@
     This file is part of Magnum.
 
     Copyright © 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019,
-                2020, 2021, 2022, 2023 Vladimír Vondruš <mosra@centrum.cz>
+                2020, 2021, 2022, 2023, 2024, 2025
+              Vladimír Vondruš <mosra@centrum.cz>
 
     Permission is hereby granted, free of charge, to any person obtaining a
     copy of this software and associated documentation files (the "Software"),
@@ -25,18 +26,15 @@
 
 #include "AbstractGlyphCache.h"
 
-#include <Corrade/Containers/Array.h>
 #include <Corrade/Containers/GrowableArray.h>
 #include <Corrade/Containers/EnumSet.hpp>
 #include <Corrade/Containers/Optional.h>
-#include <Corrade/Containers/Triple.h>
 #include <Corrade/Containers/StridedArrayView.h>
+#include <Corrade/Containers/Triple.h>
 
-#include "Magnum/Image.h"
 #include "Magnum/ImageView.h"
-#include "Magnum/PixelFormat.h"
 #include "Magnum/Math/Range.h"
-#include "Magnum/TextureTools/Atlas.h"
+#include "Magnum/Text/Implementation/abstractGlyphCacheState.h"
 
 #ifdef MAGNUM_BUILD_DEPRECATED
 #include <Corrade/Containers/ArrayViewStl.h>
@@ -69,68 +67,39 @@ Debug& operator<<(Debug& debug, const GlyphCacheFeatures value) {
     });
 }
 
-struct AbstractGlyphCache::State {
-    explicit State(PixelFormat format, const Vector3i& size, const Vector2i& padding): image{format, size, Containers::Array<char>{ValueInit, 4*((pixelFormatSize(format)*size.x() + 3)/4)*size.y()*size.z()}}, atlas{size}, padding{padding} {
-        /* Flags are currently cleared as well, will be enabled back in a later
-           step once the behavior is specified (with negative ranges) and
-           Math::join() is fixed to handle those correctly. */
-        atlas.setPadding(padding)
-             .clearFlags(TextureTools::AtlasLandfillFlag::RotatePortrait|
-                         TextureTools::AtlasLandfillFlag::RotateLandscape);
-    }
-
-    Image3D image;
-    TextureTools::AtlasLandfill atlas;
-
-    Vector2i padding;
-
-    /* First element is glyph position relative to a point on the baseline,
-       second layer in the texture atlas, third a region in the atlas
-       slice. Index of the item is ID of the glyph in the cache, refered to
-       from the fontGlyphMapping array. Index 0 is reserved for an invalid
-       glyph. */
-    Containers::Array<Containers::Triple<Vector2i, Int, Range2Di>> glyphs;
-    /* `fontRanges[i]` to `fontRanges[i + 1]` is the range in
-       `fontGlyphMapping` containing a mapping for glyphs from font `i`,
-       `fontGlyphMapping[fontRanges[i]] + j` is then mapping from glyph ID `j`
-       from font `i` to index in the `glyphs` array, or is 0 if given
-       glyph isn't present in the cache (which then maps to the invalid
-       glyph). */
-    struct Font {
-        UnsignedInt offset;
-        /* 4 bytes free on 64b, but not so critical I think */
-        const AbstractFont* pointer;
-    };
-    Containers::Array<Font> fonts;
-    /* With an assumption that majority of font glyphs get put into a cache,
-       this achieves O(1) mapping from a font ID + font-specific glyph ID pair
-       to a cache-global glyph ID with far less overhead than a hashmap would,
-       and much less memory used as well compared to storing a key, value and a
-       hash for each mapping entry.
-
-       Another assumption is that there's no more than 64k glyphs in total,
-       which makes the mapping save half memory compared to storing 32-bit
-       ints. 64K glyphs is enough to fill a 4K texture with 16x16 glyphs, which
-       seems enough for now. It however might get reached at some point in
-       practice, in which case the type would simply get changed to a 32-bit
-       one (and the assertion in addGlyph() then removed). */
-    Containers::Array<UnsignedShort> fontGlyphMapping;
-};
-
-AbstractGlyphCache::AbstractGlyphCache(const PixelFormat format, const Vector3i& size, const Vector2i& padding) {
+AbstractGlyphCache::State::State(const PixelFormat format, const Vector3i& size, const PixelFormat processedFormat, const Vector2i& processedSize, const Vector2i& padding): image{format, size, Containers::Array<char>{ValueInit, 4*((pixelFormatSize(format)*size.x() + 3)/4)*size.y()*size.z()}}, atlas{NoCreate}, processedFormat{processedFormat}, processedSize{processedSize}, padding{padding} {
     CORRADE_ASSERT(size.product(),
         "Text::AbstractGlyphCache: expected non-zero size, got" << Debug::packed << size, );
+    CORRADE_ASSERT(processedSize.product(),
+        "Text::AbstractGlyphCache: expected non-zero processed size, got" << Debug::packed << processedSize, );
 
-    /* Creating the state only after the assert as the AtlasLandfill would
-       assert on zero size as well */
-    _state.emplace(format, size, padding);
+    /* Creating the AtlasLandfill only after the assert as it'd assert on zero
+       size too. Flags are currently cleared as well, will be enabled back in a
+       later step once the behavior is specified (with negative ranges) and
+       Math::join() is fixed to handle those correctly. */
+    (atlas = TextureTools::AtlasLandfill{size})
+        .setPadding(padding)
+        .clearFlags(TextureTools::AtlasLandfillFlag::RotatePortrait|
+                    TextureTools::AtlasLandfillFlag::RotateLandscape);
 
     /* Default invalid glyph -- empty / zero-area */
-    arrayAppend(_state->glyphs, InPlaceInit);
+    arrayAppend(glyphs, InPlaceInit);
 
     /* There are no fonts yet */
-    arrayAppend(_state->fonts, InPlaceInit, 0u, nullptr);
+    arrayAppend(fonts, InPlaceInit, 0u, nullptr);
 }
+
+AbstractGlyphCache::State::~State() = default;
+
+AbstractGlyphCache::AbstractGlyphCache(const PixelFormat format, const Vector3i& size, const PixelFormat processedFormat, const Vector2i& processedSize, const Vector2i& padding): _state{InPlaceInit, format, size, processedFormat, processedSize, padding} {}
+
+AbstractGlyphCache::AbstractGlyphCache(const PixelFormat format, const Vector3i& size, const PixelFormat processedFormat, const Vector2i& processedSize): AbstractGlyphCache{format, size, processedFormat, processedSize, Vector2i{1}} {}
+
+AbstractGlyphCache::AbstractGlyphCache(const PixelFormat format, const Vector2i& size, const PixelFormat processedFormat, const Vector2i& processedSize, const Vector2i& padding): AbstractGlyphCache{format, Vector3i{size, 1}, processedFormat, processedSize, padding} {}
+
+AbstractGlyphCache::AbstractGlyphCache(const PixelFormat format, const Vector2i& size, const PixelFormat processedFormat, const Vector2i& processedSize): AbstractGlyphCache{format, size, processedFormat, processedSize, Vector2i{1}} {}
+
+AbstractGlyphCache::AbstractGlyphCache(const PixelFormat format, const Vector3i& size, const Vector2i& padding): AbstractGlyphCache{format, size, format, size.xy(), padding} {}
 
 AbstractGlyphCache::AbstractGlyphCache(const PixelFormat format, const Vector3i& size): AbstractGlyphCache{format, size, Vector2i{1}} {}
 
@@ -144,6 +113,8 @@ AbstractGlyphCache::AbstractGlyphCache(const Vector2i& size, const Vector2i& pad
 AbstractGlyphCache::AbstractGlyphCache(const Vector2i& size): AbstractGlyphCache{PixelFormat::R8Unorm, size, Vector2i{1}} {}
 #endif
 
+AbstractGlyphCache::AbstractGlyphCache(Containers::Pointer<State>&& state) noexcept: _state{Utility::move(state)} {}
+
 AbstractGlyphCache::AbstractGlyphCache(NoCreateT) noexcept {}
 
 AbstractGlyphCache::AbstractGlyphCache(AbstractGlyphCache&&) noexcept = default;
@@ -156,8 +127,16 @@ PixelFormat AbstractGlyphCache::format() const {
     return _state->image.format();
 }
 
+PixelFormat AbstractGlyphCache::processedFormat() const {
+    return _state->processedFormat;
+}
+
 Vector3i AbstractGlyphCache::size() const {
     return _state->image.size();
+}
+
+Vector3i AbstractGlyphCache::processedSize() const {
+    return {_state->processedSize, _state->image.size().z()};
 }
 
 #ifdef MAGNUM_BUILD_DEPRECATED
@@ -279,7 +258,7 @@ std::vector<Range2Di> AbstractGlyphCache::reserve(const std::vector<Vector2i>& s
     for(std::size_t i = 0; i != sizes.size(); ++i)
         out[i].max() = sizes[i];
 
-    const bool succeeded = state.atlas.add(
+    const bool succeeded = !!state.atlas.add(
         Containers::stridedArrayView(out).slice(&Range2Di::max),
         Containers::stridedArrayView(out).slice(&Range2Di::min));
 
@@ -452,6 +431,37 @@ Image3D AbstractGlyphCache::processedImage() {
 
 Image3D AbstractGlyphCache::doProcessedImage() {
     CORRADE_ASSERT_UNREACHABLE("Text::AbstractGlyphCache::processedImage(): feature advertised but not implemented", Image3D{PixelFormat::R8Unorm});
+}
+
+void AbstractGlyphCache::setProcessedImage(const Vector3i& offset, const ImageView3D& image) {
+    #ifndef CORRADE_NO_ASSERT
+    State& state = *_state;
+    #endif
+    CORRADE_ASSERT(features() >= GlyphCacheFeature::ImageProcessing,
+        "Text::AbstractGlyphCache::setProcessedImage(): feature not supported", );
+    CORRADE_ASSERT((offset >= Vector3i{} && offset + image.size() <= processedSize()).all(),
+        "Text::AbstractGlyphCache::setProcessedImage():" << Debug::packed << Range3Di::fromSize(offset, image.size()) << "out of range for size" << Debug::packed << processedSize(), );
+    CORRADE_ASSERT(image.format() == state.processedFormat,
+        "Text::AbstractGlyphCache::setProcessedImage(): expected" << state.processedFormat << "but got" << image.format(), );
+    doSetProcessedImage(offset, image);
+}
+
+void AbstractGlyphCache::setProcessedImage(const Vector2i& offset, const ImageView2D& image) {
+    CORRADE_ASSERT(_state->image.size().z() == 1,
+        "Text::AbstractGlyphCache::setProcessedImage(): use the 3D overload for an array glyph cache", );
+    setProcessedImage({offset, 0}, image);
+}
+
+void AbstractGlyphCache::doSetProcessedImage(const Vector3i& offset, const ImageView3D& image) {
+    if(_state->image.size().z() == 1)
+        /** @todo ugh have slicing on images directly already */
+        return doSetProcessedImage(offset.xy(), ImageView2D{image.storage(), image.format(), image.size().xy(), image.data()});
+
+    CORRADE_ASSERT_UNREACHABLE("Text::AbstractGlyphCache::setProcessedImage(): feature advertised but not implemented", );
+}
+
+void AbstractGlyphCache::doSetProcessedImage(const Vector2i&, const ImageView2D&) {
+    CORRADE_ASSERT_UNREACHABLE("Text::AbstractGlyphCache::setProcessedImage(): feature advertised but not implemented", );
 }
 
 UnsignedInt AbstractGlyphCache::glyphId(const UnsignedInt fontId, const UnsignedInt fontGlyphId) const {

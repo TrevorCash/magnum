@@ -2,7 +2,8 @@
     This file is part of Magnum.
 
     Copyright © 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019,
-                2020, 2021, 2022, 2023 Vladimír Vondruš <mosra@centrum.cz>
+                2020, 2021, 2022, 2023, 2024, 2025
+              Vladimír Vondruš <mosra@centrum.cz>
 
     Permission is hereby granted, free of charge, to any person obtaining a
     copy of this software and associated documentation files (the "Software"),
@@ -26,13 +27,16 @@
 #include "TextureImage.h"
 
 #include "Magnum/Image.h"
-#ifndef MAGNUM_TARGET_GLES2
+#if defined(MAGNUM_BUILD_DEPRECATED) && !defined(MAGNUM_TARGET_GLES2)
 #include "Magnum/GL/BufferImage.h"
 #endif
 #include "Magnum/GL/Context.h"
 #include "Magnum/GL/Extensions.h"
 #include "Magnum/GL/Framebuffer.h"
 #include "Magnum/GL/Texture.h"
+#ifndef MAGNUM_TARGET_GLES2
+#include "Magnum/GL/TextureArray.h"
+#endif
 
 #if defined(MAGNUM_TARGET_GLES) && !defined(MAGNUM_TARGET_GLES2)
 #include <Corrade/Containers/Iterable.h>
@@ -67,12 +71,12 @@ class FloatReinterpretShader: public GL::AbstractShaderProgram {
 
         FloatReinterpretShader& setTexture(GL::Texture2D& texture, Int level) {
             texture.bind(0);
-            setUniform(levelUniform, level);
+            setUniform(_levelUniform, level);
             return *this;
         }
 
     private:
-        Int levelUniform;
+        Int _levelUniform;
 };
 
 FloatReinterpretShader::FloatReinterpretShader() {
@@ -99,7 +103,7 @@ FloatReinterpretShader::FloatReinterpretShader() {
 
     CORRADE_INTERNAL_ASSERT_OUTPUT(link());
 
-    levelUniform = uniformLocation("level"_s);
+    _levelUniform = uniformLocation("level"_s);
     setUniform(uniformLocation("textureData"_s), 0);
 }
 
@@ -114,9 +118,27 @@ void textureSubImage(GL::Texture2D& texture, const Int level, const Range2Di& ra
     }
     #endif
 
+    /* While I cannot reproduce this on any drivers I tried, not even on WebGL,
+       the ES3.0 and 3.1 spec says that Float isn't guaranteed to be supported,
+       only UnsignedByte and Int or UnsignedInt. I could probably do some
+       comparison against fb.implementationColorReadFormat() but this is more
+       straightforward.
+
+       ES3.2 says Float is supported. What still isn't guaranteed to be
+       supported are one-, two- and three-component formats, but so far I
+       didn't have a problem with these anywhere.
+
+       Half floats aren't guaranteed to be supported either, but given that I
+       cannot reproduce this issue anywhere anymore, I don't think I should
+       waste time implementing a half-float variant. */
+    /** @todo or just remove this altogether? */
     #if defined(MAGNUM_TARGET_GLES) && !defined(MAGNUM_TARGET_GLES2)
     GL::PixelType type = GL::pixelType(image.format(), image.formatExtra());
-    if(type == GL::PixelType::Float) {
+    if(type == GL::PixelType::Float
+        #ifndef MAGNUM_TARGET_WEBGL
+        && !GL::Context::current().isVersionSupported(GL::Version::GLES320)
+        #endif
+    ) {
         GL::TextureFormat textureFormat;
         GL::PixelFormat reinterpretFormat;
         GL::PixelFormat format = GL::pixelFormat(image.format());
@@ -193,7 +215,7 @@ Image2D textureSubImage(GL::Texture2D& texture, const Int level, const Range2Di&
     return Utility::move(image);
 }
 
-#ifndef MAGNUM_TARGET_GLES2
+#if defined(MAGNUM_BUILD_DEPRECATED) && !defined(MAGNUM_TARGET_GLES2)
 void textureSubImage(GL::Texture2D& texture, const Int level, const Range2Di& range, GL::BufferImage2D& image, const GL::BufferUsage usage) {
     #ifndef MAGNUM_TARGET_GLES
     if(GL::Context::current().isExtensionSupported<GL::Extensions::ARB::get_texture_sub_image>()) {
@@ -212,14 +234,62 @@ void textureSubImage(GL::Texture2D& texture, const Int level, const Range2Di& ra
 }
 
 GL::BufferImage2D textureSubImage(GL::Texture2D& texture, const Int level, const Range2Di& range, GL::BufferImage2D&& image, const GL::BufferUsage usage) {
+    CORRADE_IGNORE_DEPRECATED_PUSH
     textureSubImage(texture, level, range, image, usage);
+    CORRADE_IGNORE_DEPRECATED_POP
+    return Utility::move(image);
+}
+#endif
+
+#ifndef MAGNUM_TARGET_GLES2
+void textureSubImage(GL::Texture2DArray& texture, const Int level, const Int layer, const Range2Di& range, Image2D& image) {
+    #ifndef MAGNUM_TARGET_GLES
+    if(GL::Context::current().isExtensionSupported<GL::Extensions::ARB::get_texture_sub_image>()) {
+        /* Make a temporary Image3D out of the input Image2D, read the pixels
+           into it, and then move its ownership back to the Image2D */
+        /** @todo have this on the Image APIs itself, in particular a
+            rvalue-only ability to "updimension", and similarly a rvalue-only
+            dimension slice */
+        Vector2i size = image.size();
+        Containers::Array<char> data = image.release();
+        Image3D image3{image.storage(), image.format(), image.formatExtra(), image.pixelSize(), {size, 1}, Utility::move(data)};
+        texture.subImage(level, {{range.min(), layer}, {range.max(), layer + 1}}, image3);
+        Vector3i size3 = image3.size();
+        Containers::Array<char> data3 = image3.release();
+        image = Image2D{image3.storage(), image3.format(), image3.formatExtra(), image3.pixelSize(), size3.xy(), Utility::move(data3)};
+        return;
+    }
+    #endif
+
+    GL::Framebuffer fb{range};
+    fb.attachTextureLayer(GL::Framebuffer::ColorAttachment{0}, texture, level, layer);
+
+    CORRADE_ASSERT(fb.checkStatus(GL::FramebufferTarget::Read) == GL::Framebuffer::Status::Complete,
+        "DebugTools::textureSubImage(): texture format not framebuffer-readable:" << fb.checkStatus(GL::FramebufferTarget::Read), );
+
+    fb.read(range, image);
+}
+
+Image2D textureSubImage(GL::Texture2DArray& texture, const Int level, const Int layer, const Range2Di& range, Image2D&& image) {
+    textureSubImage(texture, level, layer, range, image);
     return Utility::move(image);
 }
 #endif
 
 void textureSubImage(GL::CubeMapTexture& texture, const GL::CubeMapCoordinate coordinate, const Int level, const Range2Di& range, Image2D& image) {
+    /* Compared to textureSubImage(GL::CubeMapTexture&, ..., Image3D&), here's
+       no ARB_get_texture_sub_image code path because it only works with 3D
+       images */
+    /** @todo implement a Image3D variant with this extension used once
+        convenient Image slicing and direct allocation is done */
+
     GL::Framebuffer fb{range};
     fb.attachCubeMapTexture(GL::Framebuffer::ColorAttachment{0}, texture, coordinate, level);
+
+    /* Compared to textureSubImage(GL::Texture2D&), here's no specialized code
+       path for float formats, as it's impossible to sample it in a shader with
+       2D coordinates. It's also questionable if that's still needed. */
+    /** @todo or just remove this altogether? */
 
     CORRADE_ASSERT(fb.checkStatus(GL::FramebufferTarget::Read) == GL::Framebuffer::Status::Complete,
         "DebugTools::textureSubImage(): texture format not framebuffer-readable:" << fb.checkStatus(GL::FramebufferTarget::Read), );
@@ -232,7 +302,7 @@ Image2D textureSubImage(GL::CubeMapTexture& texture, const GL::CubeMapCoordinate
     return Utility::move(image);
 }
 
-#ifndef MAGNUM_TARGET_GLES2
+#if defined(MAGNUM_BUILD_DEPRECATED) && !defined(MAGNUM_TARGET_GLES2)
 void textureSubImage(GL::CubeMapTexture& texture, const GL::CubeMapCoordinate coordinate, const Int level, const Range2Di& range, GL::BufferImage2D& image, const GL::BufferUsage usage) {
     GL::Framebuffer fb{range};
     fb.attachCubeMapTexture(GL::Framebuffer::ColorAttachment{0}, texture, coordinate, level);
@@ -244,7 +314,9 @@ void textureSubImage(GL::CubeMapTexture& texture, const GL::CubeMapCoordinate co
 }
 
 GL::BufferImage2D textureSubImage(GL::CubeMapTexture& texture, const GL::CubeMapCoordinate coordinate, const Int level, const Range2Di& range, GL::BufferImage2D&& image, const GL::BufferUsage usage) {
+    CORRADE_IGNORE_DEPRECATED_PUSH
     textureSubImage(texture, coordinate, level, range, image, usage);
+    CORRADE_IGNORE_DEPRECATED_POP
     return Utility::move(image);
 }
 #endif

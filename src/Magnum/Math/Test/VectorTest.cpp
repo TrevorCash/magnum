@@ -2,7 +2,8 @@
     This file is part of Magnum.
 
     Copyright © 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019,
-                2020, 2021, 2022, 2023 Vladimír Vondruš <mosra@centrum.cz>
+                2020, 2021, 2022, 2023, 2024, 2025
+              Vladimír Vondruš <mosra@centrum.cz>
 
     Permission is hereby granted, free of charge, to any person obtaining a
     copy of this software and associated documentation files (the "Software"),
@@ -23,10 +24,11 @@
     DEALINGS IN THE SOFTWARE.
 */
 
-#include <sstream>
+#include <new>
+#include <Corrade/Containers/ArrayView.h> /* arraySize() */
+#include <Corrade/Containers/String.h>
 #include <Corrade/TestSuite/Tester.h>
 #include <Corrade/TestSuite/Compare/Numeric.h>
-#include <Corrade/Utility/DebugStl.h>
 
 #include "Magnum/Math/Half.h"
 #include "Magnum/Math/Vector.h"
@@ -65,6 +67,8 @@ struct VectorTest: TestSuite::Tester {
     void constructNoInit();
     void constructOneValue();
     void constructOneComponent();
+    void constructArray();
+    void constructArrayRvalue();
     void constructConversion();
     void constructBit();
     void constructCopy();
@@ -72,6 +76,7 @@ struct VectorTest: TestSuite::Tester {
 
     void isZeroFloat();
     void isZeroInteger();
+    void isZeroHalf();
     void isNormalized();
 
     void data();
@@ -85,7 +90,9 @@ struct VectorTest: TestSuite::Tester {
     void modulo();
     void bitwise();
 
-    void compare();
+    void compareFloat();
+    void compareInteger();
+    void compareHalf();
     void compareComponentWise();
 
     void dot();
@@ -126,12 +133,16 @@ struct VectorTest: TestSuite::Tester {
    namespace */
 using Magnum::Constants;
 using Magnum::Rad;
+using Magnum::BitVector3;
+using Magnum::BitVector4;
 typedef Vector<2, Float> Vector2;
 typedef Vector<2, Half> Vector2h;
 typedef Vector<3, Float> Vector3;
 typedef Vector<4, Float> Vector4;
 typedef Vector<4, Half> Vector4h;
 typedef Vector<4, Int> Vector4i;
+typedef Vector<3, Half> Vector3h;
+typedef Vector<3, Int> Vector3i;
 typedef Vector<2, Int> Vector2i;
 
 using namespace Literals;
@@ -145,6 +156,8 @@ VectorTest::VectorTest() {
               &VectorTest::constructNoInit,
               &VectorTest::constructOneValue,
               &VectorTest::constructOneComponent,
+              &VectorTest::constructArray,
+              &VectorTest::constructArrayRvalue,
               &VectorTest::constructConversion,
               &VectorTest::constructBit,
               &VectorTest::constructCopy,
@@ -152,6 +165,7 @@ VectorTest::VectorTest() {
 
               &VectorTest::isZeroFloat,
               &VectorTest::isZeroInteger,
+              &VectorTest::isZeroHalf,
               &VectorTest::isNormalized,
 
               &VectorTest::data,
@@ -165,7 +179,9 @@ VectorTest::VectorTest() {
               &VectorTest::modulo,
               &VectorTest::bitwise,
 
-              &VectorTest::compare,
+              &VectorTest::compareFloat,
+              &VectorTest::compareInteger,
+              &VectorTest::compareHalf,
               &VectorTest::compareComponentWise,
 
               &VectorTest::dot,
@@ -215,7 +231,7 @@ void VectorTest::constructFromData() {
 }
 
 void VectorTest::constructPad() {
-    constexpr Vector<2, Float> a{1.0f, -1.0f};
+    constexpr Vector2 a{1.0f, -1.0f};
     constexpr Vector4 b = Vector4::pad(a);
     constexpr Vector4 c = Vector4::pad(a, 5.0f);
     CORRADE_COMPARE(b, Vector4(1.0f, -1.0f, 0.0f, 0.0f));
@@ -286,6 +302,65 @@ void VectorTest::constructOneComponent() {
     CORRADE_VERIFY(std::is_nothrow_constructible<Vector1, Float>::value);
 }
 
+void VectorTest::constructArray() {
+    float data[]{1.3f, 2.7f, -15.0f};
+    Vector3 a{data};
+    CORRADE_COMPARE(a, (Vector3{1.3f, 2.7f, -15.0f}));
+
+    constexpr float cdata[]{1.3f, 2.7f, -15.0f};
+    constexpr Vector3 ca{cdata};
+    CORRADE_COMPARE(ca, (Vector3{1.3f, 2.7f, -15.0f}));
+
+    /* Implicit conversion is not allowed */
+    CORRADE_VERIFY(!std::is_convertible<float[3], Vector3>::value);
+
+    CORRADE_VERIFY(std::is_nothrow_constructible<Vector3, float[3]>::value);
+
+    /* It should always be constructible only with exactly the matching number
+       of elements. As that's checked with a static_assert(), it's impossible
+       to verify with std::is_constructible unfortunately and the only way to
+       test that is manually, thus uncomment the code below to test the error
+       behavior.
+
+       Additionally, to avoid noise in the compiler output, the first should
+       only produce "excess elements in array initializer" and a static assert,
+       the second just a static assert, no other compiler error. */
+    #if 0
+    float data1[]{1.3f};
+    float data4[]{1.3f, 2.7f, -15.0f, 7.0f};
+    Vector3 b{data1};
+    Vector3 c{data4};
+    #endif
+}
+
+void VectorTest::constructArrayRvalue() {
+    /* Silly but why not. Could theoretically help with some fancier types
+       that'd otherwise require explicit typing with the variadic
+       constructor. */
+    Vector3 a{{1.3f, 2.7f, -15.0f}};
+    CORRADE_COMPARE(a, (Vector3{1.3f, 2.7f, -15.0f}));
+
+    constexpr Vector3 ca{{1.3f, 2.7f, -15.0f}};
+    CORRADE_COMPARE(ca, (Vector3{1.3f, 2.7f, -15.0f}));
+
+    /* It should always be constructible only with exactly the matching number
+       of elements. As that's checked with a static_assert(), it's impossible
+       to verify with std::is_constructible unfortunately and the only way to
+       test that is manually, thus uncomment the code below to test the error
+       behavior.
+
+       Additionally, to avoid noise in the compiler output, the first should
+       only produce "excess elements in array initializer" and a static assert,
+       the second just a static assert, no other compiler error. */
+    #if 0
+    Vector3 c{{1.3f, 2.7f, -15.0f, 7.0f}};
+    #endif
+    #if 0 || (defined(CORRADE_TARGET_GCC) && !defined(CORRADE_TARGET_CLANG) && __GNUC__ < 5)
+    CORRADE_WARN("Creating a Vector from a smaller array isn't an error on GCC 4.8.");
+    Vector3 b{{1.3f, 2.7f}};
+    #endif
+}
+
 void VectorTest::constructConversion() {
     constexpr Vector4 a(1.3f, 2.7f, -15.0f, 7.0f);
     constexpr Vector4i b(a);
@@ -350,14 +425,33 @@ void VectorTest::convert() {
 }
 
 void VectorTest::isZeroFloat() {
-    CORRADE_VERIFY(!Vector3(0.01f, 0.0f, 0.0f).isZero());
-    CORRADE_VERIFY(Vector3(0.0f, Math::TypeTraits<float>::epsilon()/2.0f, 0.0f).isZero());
+    /* Zero vector is zero */
     CORRADE_VERIFY(Vector3(0.0f, 0.0f, 0.0f).isZero());
+
+    /* Small vector is not */
+    CORRADE_VERIFY(!Vector3(0.01f, 0.0f, 0.0f).isZero());
+
+    /* Should behave the same as comparison to a zero Vector3 */
+    CORRADE_VERIFY(Vector3(0.0f, Math::TypeTraits<float>::epsilon()*0.9f, 0.0f).isZero());
+    CORRADE_VERIFY(Vector3(0.0f, Math::TypeTraits<float>::epsilon()*0.9f, 0.0f) == Vector3{});
+
+    CORRADE_VERIFY(!Vector3(0.0f, Math::TypeTraits<float>::epsilon(), 0.0f).isZero());
+    CORRADE_VERIFY(Vector3(0.0f, Math::TypeTraits<float>::epsilon(), 0.0f) != Vector3{});
 }
 
 void VectorTest::isZeroInteger() {
-    CORRADE_VERIFY(!Math::Vector<3, Int>{0, 1, 0}.isZero());
-    CORRADE_VERIFY(Math::Vector<3, Int>{0, 0, 0}.isZero());
+    CORRADE_VERIFY(!Vector3i{0, 1, 0}.isZero());
+    CORRADE_VERIFY(Vector3i{0, 0, 0}.isZero());
+}
+
+void VectorTest::isZeroHalf() {
+    /* For half-floats the comparison is exact as the type is so coarse that
+       any fuzzy comparison wouldn't make sense. In other words, even with a
+       component less than 32-bit-float epsilon it's still reported as
+       non-zero. */
+    CORRADE_VERIFY(Float(0.000005_h) < Math::TypeTraits<Float>::epsilon());
+    CORRADE_VERIFY(!Vector3h{0.0_h, 0.000005_h, 0.0_h}.isZero());
+    CORRADE_VERIFY(Vector3h{0.0_h, 0.0_h, 0.0_h}.isZero());
 }
 
 void VectorTest::isNormalized() {
@@ -391,18 +485,27 @@ void VectorTest::data() {
     CORRADE_COMPARE(Containers::arraySize(ca.data()), 4);
 }
 
-void VectorTest::compare() {
+void VectorTest::compareFloat() {
     CORRADE_VERIFY(Vector4(1.0f, -3.5f, 5.0f, -10.0f) == Vector4(1.0f + TypeTraits<Float>::epsilon()/2, -3.5f, 5.0f, -10.0f));
     CORRADE_VERIFY(Vector4(1.0f, -1.0f, 5.0f, -10.0f) != Vector4(1.0f, -1.0f + TypeTraits<Float>::epsilon()*2, 5.0f, -10.0f));
+}
 
+void VectorTest::compareInteger() {
     CORRADE_VERIFY(Vector4i(1, -3, 5, -10) == Vector4i(1, -3, 5, -10));
     CORRADE_VERIFY(Vector4i(1, -3, 5, -10) != Vector4i(1, -2, 5, -10));
 }
 
-void VectorTest::compareComponentWise() {
-    typedef BitVector<3> BitVector3;
-    typedef BitVector<4> BitVector4;
+void VectorTest::compareHalf() {
+    /* For half-floats the comparison is exact as the type is so coarse that
+       any fuzzy comparison wouldn't make sense. In other words, even with a
+       component less than 32-bit-float epsilon it's still reported as
+       non-zero. */
+    CORRADE_VERIFY(Float(0.000005_h) < Math::TypeTraits<Float>::epsilon());
+    CORRADE_VERIFY(Vector4h{1.0_h, 0.0_h, -3.5_h, 5.0_h} != Vector4h{1.0_h, 0.000005_h, -3.5_h, 5.0_h});
+    CORRADE_VERIFY(Vector4h{1.0_h, 0.0_h, -3.5_h, 5.0_h} == Vector4h{1.0_h, 0.0_h, -3.5_h, 5.0_h});
+}
 
+void VectorTest::compareComponentWise() {
     Vector4 a{1.0f, -3.5f, 5.0f, -10.0f};
     Vector4 b{1.0f + TypeTraits<Float>::epsilon()/2, -3.5f, 5.0f - TypeTraits<Float>::epsilon()*2, -10.0f};
     Vector4 c{1.0f + TypeTraits<Float>::epsilon()*2, -3.5f, 5.0f - TypeTraits<Float>::epsilon()*10, -10.0f};
@@ -775,10 +878,10 @@ void VectorTest::projectedOntoNormalizedNotNormalized() {
     Vector3 vector(1.0f, 2.0f, 3.0f);
     Vector3 line(1.0f, -1.0f, 0.5f);
 
-    std::ostringstream out;
+    Containers::String out;
     Error redirectError{&out};
     vector.projectedOntoNormalized(line);
-    CORRADE_COMPARE(out.str(), "Math::Vector::projectedOntoNormalized(): line Vector(1, -1, 0.5) is not normalized\n");
+    CORRADE_COMPARE(out, "Math::Vector::projectedOntoNormalized(): line Vector(1, -1, 0.5) is not normalized\n");
 }
 
 void VectorTest::flipped() {
@@ -817,12 +920,12 @@ void VectorTest::angleNormalizedButOver1() {
 void VectorTest::angleNotNormalized() {
     CORRADE_SKIP_IF_NO_DEBUG_ASSERT();
 
-    std::ostringstream out;
+    Containers::String out;
     Error redirectError{&out};
     Math::angle(Vector3(2.0f, 3.0f, 4.0f).normalized(), {1.0f, -2.0f, 3.0f});
     Math::angle({2.0f, 3.0f, 4.0f}, Vector3(1.0f, -2.0f, 3.0f).normalized());
 
-    CORRADE_COMPARE(out.str(),
+    CORRADE_COMPARE(out,
         "Math::angle(): vectors Vector(0.371391, 0.557086, 0.742781) and Vector(1, -2, 3) are not normalized\n"
         "Math::angle(): vectors Vector(2, 3, 4) and Vector(0.267261, -0.534522, 0.801784) are not normalized\n");
 }
@@ -831,11 +934,11 @@ template<class T> class BasicVec2: public Math::Vector<2, T> {
     public:
         template<class ...U> constexpr BasicVec2(U&&... args): Math::Vector<2, T>{args...} {}
 
-        MAGNUM_VECTOR_SUBCLASS_IMPLEMENTATION(2, BasicVec2)
+        _MAGNUM_VECTOR_SUBCLASS_IMPLEMENTATION(2, BasicVec2)
 };
 
 #ifdef CORRADE_MSVC2015_COMPATIBILITY
-MAGNUM_VECTORn_OPERATOR_IMPLEMENTATION(2, BasicVec2)
+_MAGNUM_VECTORn_OPERATOR_IMPLEMENTATION(2, BasicVec2)
 #endif
 
 typedef BasicVec2<Float> Vec2;
@@ -1318,28 +1421,28 @@ void VectorTest::strictWeakOrdering() {
 }
 
 void VectorTest::debug() {
-    std::ostringstream o;
-    Debug(&o) << Vector4(0.5f, 15.0f, 1.0f, 1.0f);
-    CORRADE_COMPARE(o.str(), "Vector(0.5, 15, 1, 1)\n");
+    Containers::String out;
+    Debug{&out} << Vector4(0.5f, 15.0f, 1.0f, 1.0f);
+    CORRADE_COMPARE(out, "Vector(0.5, 15, 1, 1)\n");
 
-    o.str({});
-    Debug(&o) << "a" << Vector4() << "b" << Vector4();
-    CORRADE_COMPARE(o.str(), "a Vector(0, 0, 0, 0) b Vector(0, 0, 0, 0)\n");
+    out = {};
+    Debug{&out} << "a" << Vector4() << "b" << Vector4();
+    CORRADE_COMPARE(out, "a Vector(0, 0, 0, 0) b Vector(0, 0, 0, 0)\n");
 }
 
 void VectorTest::debugPacked() {
-    std::ostringstream out;
+    Containers::String out;
     /* Second is not packed, the first should not make any flags persistent */
     Debug{&out} << Debug::packed << Vector4(0.5f, 15.0f, 1.0f, 1.0f) << Vector4();
-    CORRADE_COMPARE(out.str(), "{0.5, 15, 1, 1} Vector(0, 0, 0, 0)\n");
+    CORRADE_COMPARE(out, "{0.5, 15, 1, 1} Vector(0, 0, 0, 0)\n");
 }
 
 void VectorTest::debugPropagateFlags() {
-    std::ostringstream out;
+    Containers::String out;
     /* The modifier shouldn't become persistent for values after. The nospace
        modifier shouldn't get propagated. */
     Debug{&out} << ">" << Debug::nospace  << Debug::hex << Vector2i(0xab, 0xcd) << Vector2i(12, 13);
-    CORRADE_COMPARE(out.str(), ">Vector(0xab, 0xcd) Vector(12, 13)\n");
+    CORRADE_COMPARE(out, ">Vector(0xab, 0xcd) Vector(12, 13)\n");
 }
 
 }}}}

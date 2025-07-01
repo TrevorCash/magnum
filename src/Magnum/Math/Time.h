@@ -4,7 +4,8 @@
     This file is part of Magnum.
 
     Copyright © 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019,
-                2020, 2021, 2022, 2023 Vladimír Vondruš <mosra@centrum.cz>
+                2020, 2021, 2022, 2023, 2024, 2025
+              Vladimír Vondruš <mosra@centrum.cz>
 
     Permission is hereby granted, free of charge, to any person obtaining a
     copy of this software and associated documentation files (the "Software"),
@@ -30,7 +31,9 @@
  * @m_since_latest
  */
 
+#ifndef CORRADE_SINGLES_NO_DEBUG
 #include <Corrade/Utility/Utility.h>
+#endif
 
 #include "Magnum/Magnum.h"
 #include "Magnum/visibility.h"
@@ -288,6 +291,18 @@ namespace Literals {
    everything already. Seeing 15.0_sec in unfamiliar code doesn't feel
    ambiguous, seeing 127_s or 0.5_h definitely does. */
 
+/* According to https://wg21.link/CWG2521, space between "" and literal name is
+   deprecated because _Uppercase or __double names could be treated as reserved
+   depending on whether the space was present or not, and whitespace is not
+   load-bearing in any other contexts. Clang 17+ adds an off-by-default warning
+   for this; GCC 4.8 however *requires* the space there, so until GCC 4.8
+   support is dropped, we suppress this warning instead of removing the
+   space. GCC 15 now has the same warning but it's enabled by default on
+   -std=c++23. */
+#if (defined(CORRADE_TARGET_CLANG) && __clang_major__ >= 17) || (defined(CORRADE_TARGET_GCC) && !defined(CORRADE_TARGET_CLANG) && __GNUC__ >= 15)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-literal-operator"
+#endif
 /** @relatesalso Magnum::Math::Nanoseconds
 @brief Nanosecond value literal
 @m_since_latest
@@ -302,7 +317,7 @@ fractions of nanoseconds. Usage example:
     @link operator""_sec() @endlink
 @m_keywords{_nsec nsec}
 */
-constexpr Nanoseconds<Long> operator "" _nsec(unsigned long long value) {
+constexpr Nanoseconds<Long> operator"" _nsec(unsigned long long value) {
     return Nanoseconds<Long>{Long(value)};
 }
 
@@ -325,7 +340,7 @@ precision on a range of roughly ±8 seconds. For example:
     @ref CORRADE_LONG_DOUBLE_SAME_AS_DOUBLE
 @m_keywords{_usec usec}
 */
-constexpr Nanoseconds<Long> operator "" _usec(long double value) {
+constexpr Nanoseconds<Long> operator"" _usec(long double value) {
     return Nanoseconds<Long>{Long(value*1000.0l)};
 }
 
@@ -348,7 +363,7 @@ precision on a range of roughly ±2 hours. For example:
     @ref CORRADE_LONG_DOUBLE_SAME_AS_DOUBLE
 @m_keywords{_msec msec}
 */
-constexpr Nanoseconds<Long> operator "" _msec(long double value) {
+constexpr Nanoseconds<Long> operator"" _msec(long double value) {
     return Nanoseconds<Long>{Long(value*1000000.0l)};
 }
 
@@ -371,9 +386,12 @@ precision on a range of roughly ±2 hours. For example:
     @ref CORRADE_LONG_DOUBLE_SAME_AS_DOUBLE
 @m_keywords{_sec sec}
 */
-constexpr Nanoseconds<Long> operator "" _sec(long double value) {
+constexpr Nanoseconds<Long> operator"" _sec(long double value) {
     return Nanoseconds<Long>{Long(value*1000000000.0l)};
 }
+#if (defined(CORRADE_TARGET_CLANG) && __clang_major__ >= 17) || (defined(CORRADE_TARGET_GCC) && !defined(CORRADE_TARGET_CLANG) && __GNUC__ >= 15)
+#pragma GCC diagnostic pop
+#endif
 
 }}
 
@@ -381,6 +399,7 @@ template<class T> template<class U> constexpr Nanoseconds<T>::Nanoseconds(Unit<S
 
 template<class T> template<class U> constexpr Seconds<T>::Seconds(Unit<Nanoseconds, U> value) noexcept: Unit<Math::Seconds, T>{T(static_cast<long double>(U(value))/1000000000.0l)} {}
 
+#ifndef CORRADE_SINGLES_NO_DEBUG
 /**
  * @debugoperator{Nanoseconds}
  * @m_since_latest
@@ -392,6 +411,7 @@ MAGNUM_EXPORT Utility::Debug& operator<<(Utility::Debug& debug, const Unit<Nanos
  * @m_since_latest
  */
 MAGNUM_EXPORT Utility::Debug& operator<<(Utility::Debug& debug, const Unit<Seconds, Float>& value);
+#endif
 
 }}
 

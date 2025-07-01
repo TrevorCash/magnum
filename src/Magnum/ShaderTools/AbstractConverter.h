@@ -4,7 +4,8 @@
     This file is part of Magnum.
 
     Copyright © 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019,
-                2020, 2021, 2022, 2023 Vladimír Vondruš <mosra@centrum.cz>
+                2020, 2021, 2022, 2023, 2024, 2025
+              Vladimír Vondruš <mosra@centrum.cz>
 
     Permission is hereby granted, free of charge, to any person obtaining a
     copy of this software and associated documentation files (the "Software"),
@@ -30,6 +31,7 @@
  * @m_since_latest
  */
 
+#include <initializer_list>
 #include <Corrade/Containers/EnumSet.h>
 #include <Corrade/PluginManager/AbstractManagingPlugin.h>
 #include <Corrade/Utility/StlForwardString.h> /** @todo remove once file callbacks are std::string-free */
@@ -331,8 +333,8 @@ concrete converter implementation is loaded and instantiated through a
 @relativeref{Corrade,PluginManager::Manager}. See @ref plugins for more
 information about general plugin usage, @ref file-formats to compare
 implementations for common file formats and the list of
-@m_class{m-doc} [derived classes](#derived-classes) for all available shader
-converter plugins.
+@m_class{m-doc} <a href="#derived-classes">derived classes</a> for all
+available shader converter plugins.
 
 As each converter has different requirements on the source, its format and
 options set, you're expected to perform error handling on the application side
@@ -859,7 +861,7 @@ class MAGNUM_SHADERTOOLS_EXPORT AbstractConverter: public PluginManager::Abstrac
          *
          * Available only if @ref ConverterFeature::ConvertData is supported.
          * On failure prints a message to @relativeref{Magnum,Error} and
-         * returns @ref Containers::NullOpt.
+         * returns @relativeref{Corrade,Containers::NullOpt}.
          * @see @ref features(), @ref convertFileToFile(),
          *      @ref convertDataToFile(), @ref convertDataToData()
          */
@@ -875,7 +877,7 @@ class MAGNUM_SHADERTOOLS_EXPORT AbstractConverter: public PluginManager::Abstrac
          *
          * Available only if @ref ConverterFeature::LinkData is supported. On
          * failure prints a message to @relativeref{Magnum,Error} and returns
-         * @ref Containers::NullOpt. Can't be called if
+         * @relativeref{Corrade,Containers::NullOpt}. Can't be called if
          * @ref ConverterFlag::PreprocessOnly is set --- in that case
          * @ref convertDataToData() has to be used instead.
          * @see @ref features() @ref linkDataToFile(), @ref linkFilesToFile()
@@ -935,7 +937,7 @@ class MAGNUM_SHADERTOOLS_EXPORT AbstractConverter: public PluginManager::Abstrac
          *
          * Available only if @ref ConverterFeature::LinkData is supported. On
          * failure prints a message to @relativeref{Magnum,Error} and returns
-         * @ref Containers::NullOpt. Can't be called if
+         * @relativeref{Corrade,Containers::NullOpt}. Can't be called if
          * @ref ConverterFlag::PreprocessOnly is set --- in that case
          * @ref convertFileToData() has to be used instead.
          * @see @ref features(), @ref linkFilesToFile(), @ref linkDataToFile(),
@@ -1216,7 +1218,19 @@ template<class Callback, class T> void AbstractConverter::setInputFileCallback(C
     /* Don't try to wrap a null function pointer. Need to cast first because
        MSVC (even 2017) can't apply ! to a lambda. Ugh. */
     const auto callbackPtr = static_cast<Containers::Optional<Containers::ArrayView<const char>>(*)(const std::string&, InputFileCallbackPolicy, T&)>(callback);
-    if(!callbackPtr) return setInputFileCallback(nullptr);
+    /* With -std=c++17 or higher enabled, GCC says that "warning: the address
+       of <a lambda> will never be NULL". Well of course it won't, but this
+       function can get also a null plain function pointer, it's a goddamn
+       template after all. Shut up. */
+    #if defined(CORRADE_TARGET_GCC) && !defined(CORRADE_TARGET_CLANG) && defined(CORRADE_TARGET_CXX17)
+    #pragma GCC diagnostic push
+    #pragma GCC diagnostic ignored "-Waddress"
+    #endif
+    if(!callbackPtr)
+        return setInputFileCallback(nullptr);
+    #if defined(CORRADE_TARGET_GCC) && !defined(CORRADE_TARGET_CLANG) && defined(CORRADE_TARGET_CXX17)
+    #pragma GCC diagnostic pop
+    #endif
 
     _inputFileCallbackTemplate = { reinterpret_cast<void(*)()>(callbackPtr), static_cast<const void*>(&userData) };
     setInputFileCallback([](const std::string& filename, const InputFileCallbackPolicy flags, void* const userData) {

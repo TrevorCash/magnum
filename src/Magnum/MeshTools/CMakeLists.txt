@@ -2,7 +2,8 @@
 #   This file is part of Magnum.
 #
 #   Copyright © 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019,
-#               2020, 2021, 2022, 2023 Vladimír Vondruš <mosra@centrum.cz>
+#               2020, 2021, 2022, 2023, 2024, 2025
+#             Vladimír Vondruš <mosra@centrum.cz>
 #
 #   Permission is hereby granted, free of charge, to any person obtaining a
 #   copy of this software and associated documentation files (the "Software"),
@@ -69,7 +70,7 @@ set(MagnumMeshTools_HEADERS
 
     visibility.h)
 
-set(MagnumMeshTools_INTERNAL_HEADERS
+set(MagnumMeshTools_PRIVATE_HEADERS
     Implementation/remapAttributeData.h
     Implementation/Tipsify.h)
 
@@ -79,7 +80,6 @@ if(MAGNUM_BUILD_DEPRECATED)
     list(APPEND MagnumMeshTools_HEADERS
         CombineIndexedArrays.h
         FilterAttributes.h
-        GenerateFlatNormals.h
         Reference.h)
 endif()
 
@@ -107,7 +107,7 @@ endif()
 add_library(MagnumMeshToolsObjects OBJECT
     ${MagnumMeshTools_SRCS}
     ${MagnumMeshTools_HEADERS}
-    ${MagnumMeshTools_INTERNAL_HEADERS})
+    ${MagnumMeshTools_PRIVATE_HEADERS})
 target_include_directories(MagnumMeshToolsObjects PUBLIC $<TARGET_PROPERTY:Magnum,INTERFACE_INCLUDE_DIRECTORIES>)
 if(NOT MAGNUM_BUILD_STATIC)
     target_compile_definitions(MagnumMeshToolsObjects PRIVATE "MagnumMeshToolsObjects_EXPORTS")

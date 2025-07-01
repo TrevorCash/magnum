@@ -4,7 +4,8 @@
     This file is part of Magnum.
 
     Copyright © 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019,
-                2020, 2021, 2022, 2023 Vladimír Vondruš <mosra@centrum.cz>
+                2020, 2021, 2022, 2023, 2024, 2025
+              Vladimír Vondruš <mosra@centrum.cz>
 
     Permission is hereby granted, free of charge, to any person obtaining a
     copy of this software and associated documentation files (the "Software"),
@@ -147,7 +148,7 @@ template<class T> class Matrix3: public Matrix3x3<T> {
          * @f]
          * @see @ref rotation() const, @ref Complex::rotation(),
          *      @ref DualComplex::rotation(),
-         *      @ref Matrix4::rotation(Rad, const Vector3<T>&)
+         *      @ref Matrix4::rotation(Rad<T>, const Vector3<T>&)
          */
         static Matrix3<T> rotation(Rad<T> angle);
 
@@ -300,6 +301,14 @@ template<class T> class Matrix3: public Matrix3x3<T> {
 
         /** @brief Construct with one value for all elements */
         constexpr explicit Matrix3(T value) noexcept: Matrix3x3<T>{value} {}
+
+        /** @copydoc Matrix::Matrix(const T(&)[cols_][rows_]) */
+        #if !defined(CORRADE_TARGET_GCC) || defined(CORRADE_TARGET_CLANG) || __GNUC__ >= 5
+        template<std::size_t cols_, std::size_t rows_> constexpr explicit Matrix3(const T(&data)[cols_][rows_]) noexcept: Matrix3x3<T>{data} {}
+        #else
+        /* GCC 4.8 workaround, see the RectangularMatrix base for details */
+        constexpr explicit Matrix3(const T(&data)[3][3]) noexcept: Matrix3x3<T>{data} {}
+        #endif
 
         /** @copydoc Matrix::Matrix(const RectangularMatrix<size, size, U>&) */
         template<class U> constexpr explicit Matrix3(const RectangularMatrix<3, 3, U>& other) noexcept: Matrix3x3<T>(other) {}
@@ -738,12 +747,12 @@ template<class T> class Matrix3: public Matrix3x3<T> {
             return ((*this)*Vector3<T>(vector, T(1))).xy();
         }
 
-        MAGNUM_RECTANGULARMATRIX_SUBCLASS_IMPLEMENTATION(3, 3, Matrix3<T>)
-        MAGNUM_MATRIX_SUBCLASS_IMPLEMENTATION(3, Matrix3, Vector3)
+        _MAGNUM_RECTANGULARMATRIX_SUBCLASS_IMPLEMENTATION(3, 3, Matrix3<T>)
+        _MAGNUM_MATRIX_SUBCLASS_IMPLEMENTATION(3, Matrix3, Vector3)
 };
 
 #ifndef DOXYGEN_GENERATING_OUTPUT
-MAGNUM_MATRIXn_OPERATOR_IMPLEMENTATION(3, Matrix3)
+_MAGNUM_MATRIXn_OPERATOR_IMPLEMENTATION(3, Matrix3)
 #endif
 
 template<class T> Matrix3<T> Matrix3<T>::rotation(const Rad<T> angle) {

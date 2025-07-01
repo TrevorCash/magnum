@@ -2,7 +2,8 @@
     This file is part of Magnum.
 
     Copyright © 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019,
-                2020, 2021, 2022, 2023 Vladimír Vondruš <mosra@centrum.cz>
+                2020, 2021, 2022, 2023, 2024, 2025
+              Vladimír Vondruš <mosra@centrum.cz>
     Copyright © 2019 Guillaume Jacquemin <williamjcm@users.noreply.github.com>
 
     Permission is hereby granted, free of charge, to any person obtaining a
@@ -24,7 +25,10 @@
     DEALINGS IN THE SOFTWARE.
 */
 
+#include <Corrade/Containers/Pair.h>
+#include <Corrade/Containers/Reference.h>
 #include <Corrade/TestSuite/Tester.h>
+#include <Corrade/Utility/DebugStl.h> /** @todo remove once Buffer is std::pair-free */
 
 #include "Magnum/Audio/Buffer.h"
 #include "Magnum/Audio/BufferFormat.h"
@@ -37,6 +41,8 @@ struct BufferALTest: TestSuite::Tester {
     explicit BufferALTest();
 
     void construct();
+    void constructCopy();
+    void constructMove();
 
     void properties();
 
@@ -51,9 +57,11 @@ struct BufferALTest: TestSuite::Tester {
 
 BufferALTest::BufferALTest():
     TestSuite::Tester{TestSuite::Tester::TesterConfiguration{}.setSkippedArgumentPrefixes({"magnum"})},
-    _context{arguments().first, arguments().second}
+    _context{arguments().first(), arguments().second()}
 {
     addTests({&BufferALTest::construct,
+              &BufferALTest::constructCopy,
+              &BufferALTest::constructMove,
 
               &BufferALTest::properties,
 
@@ -67,6 +75,31 @@ BufferALTest::BufferALTest():
 void BufferALTest::construct() {
     Buffer buf;
     CORRADE_VERIFY(buf.id() != 0);
+}
+
+void BufferALTest::constructCopy() {
+    CORRADE_VERIFY(!std::is_copy_constructible<Buffer>{});
+    CORRADE_VERIFY(!std::is_copy_assignable<Buffer>{});
+}
+
+void BufferALTest::constructMove() {
+    Buffer a;
+    const ALuint id = a.id();
+    CORRADE_VERIFY(a.id() != 0);
+
+    Buffer b{Utility::move(a)};
+    CORRADE_COMPARE(a.id(), 0);
+    CORRADE_COMPARE(b.id(), id);
+
+    Buffer c;
+    const ALuint cId = c.id();
+    c = Utility::move(b);
+    CORRADE_VERIFY(cId != 0);
+    CORRADE_COMPARE(b.id(), cId);
+    CORRADE_COMPARE(c.id(), id);
+
+    CORRADE_VERIFY(std::is_nothrow_move_constructible<Buffer>::value);
+    CORRADE_VERIFY(std::is_nothrow_move_assignable<Buffer>::value);
 }
 
 void BufferALTest::properties() {

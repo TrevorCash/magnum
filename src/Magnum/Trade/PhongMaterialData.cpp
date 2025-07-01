@@ -2,7 +2,8 @@
     This file is part of Magnum.
 
     Copyright © 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019,
-                2020, 2021, 2022, 2023 Vladimír Vondruš <mosra@centrum.cz>
+                2020, 2021, 2022, 2023, 2024, 2025
+              Vladimír Vondruš <mosra@centrum.cz>
     Copyright © 2020 Jonathan Hale <squareys@googlemail.com>
 
     Permission is hereby granted, free of charge, to any person obtaining a
@@ -93,7 +94,7 @@ PhongMaterialData::PhongMaterialData(const Flags flags, const Color4& ambientCol
 
     /* Convert back to a non-growable Array as importers don't allow custom
        deleters in plugin implementations */
-    arrayShrink(data, DefaultInit);
+    arrayShrink(data, ValueInit);
     return data;
 }(), importerState} {
     /* The data can't be filled here because it won't be sorted correctly */

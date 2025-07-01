@@ -1,8 +1,11 @@
+#ifndef Magnum_Text_Implementation_glyphCacheGLState_h
+#define Magnum_Text_Implementation_glyphCacheGLState_h
 /*
     This file is part of Magnum.
 
     Copyright © 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019,
-                2020, 2021, 2022, 2023 Vladimír Vondruš <mosra@centrum.cz>
+                2020, 2021, 2022, 2023, 2024, 2025
+              Vladimír Vondruš <mosra@centrum.cz>
 
     Permission is hereby granted, free of charge, to any person obtaining a
     copy of this software and associated documentation files (the "Software"),
@@ -23,32 +26,28 @@
     DEALINGS IN THE SOFTWARE.
 */
 
-#include <Corrade/TestSuite/Tester.h>
+#include "Magnum/GL/Texture.h"
+#ifndef MAGNUM_TARGET_GLES2
+#include "Magnum/GL/TextureArray.h"
+#endif
+#include "Magnum/Text/Implementation/abstractGlyphCacheState.h"
 
-#include "Magnum/TextureTools/DistanceField.h"
+namespace Magnum { namespace Text {
 
-namespace Magnum { namespace TextureTools { namespace Test { namespace {
+struct GlyphCacheGL::State: AbstractGlyphCache::State {
+    explicit State(PixelFormat format, const Vector2i& size, PixelFormat processedFormat, const Vector2i& processedSize, const Vector2i& padding);
 
-struct DistanceFieldTest: TestSuite::Tester {
-    explicit DistanceFieldTest();
-
-    void constructNoCreate();
+    GL::Texture2D texture;
 };
 
-DistanceFieldTest::DistanceFieldTest() {
-    addTests({&DistanceFieldTest::constructNoCreate});
-}
+#ifndef MAGNUM_TARGET_GLES2
+struct GlyphCacheArrayGL::State: AbstractGlyphCache::State {
+    explicit State(PixelFormat format, const Vector3i& size, PixelFormat processedFormat, const Vector2i& processedSize, const Vector2i& padding);
 
-void DistanceFieldTest::constructNoCreate() {
-    DistanceField distanceField{NoCreate};
+    GL::Texture2DArray texture;
+};
+#endif
 
-    /* Shouldn't crash or try to acces GL */
-    CORRADE_VERIFY(true);
+}}
 
-    /* Implicit construction is not allowed */
-    CORRADE_VERIFY(!std::is_convertible<NoCreateT, DistanceField>::value);
-}
-
-}}}}
-
-CORRADE_TEST_MAIN(Magnum::TextureTools::Test::DistanceFieldTest)
+#endif

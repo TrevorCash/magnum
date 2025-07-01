@@ -2,7 +2,8 @@
     This file is part of Magnum.
 
     Copyright © 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019,
-                2020, 2021, 2022, 2023 Vladimír Vondruš <mosra@centrum.cz>
+                2020, 2021, 2022, 2023, 2024, 2025
+              Vladimír Vondruš <mosra@centrum.cz>
 
     Permission is hereby granted, free of charge, to any person obtaining a
     copy of this software and associated documentation files (the "Software"),
@@ -181,9 +182,13 @@ FramebufferState::FramebufferState(Context& context, Containers::StaticArrayView
     #endif
 
     /* DSA/non-DSA implementation for framebuffer clearing. Yes, it's because
-       Intel Windows drivers are shit. */
+       Intel Windows drivers are shit, and Mesa 24 seems to be stealing bugs
+       from the wrong driver. Doesn't happen on 23, doesn't seem to happen on
+       25 anymore either. */
     #ifndef MAGNUM_TARGET_GLES
     if(context.isExtensionSupported<Extensions::ARB::direct_state_access>()
+        && (!context.versionString().contains("Mesa 24.") ||
+            context.isDriverWorkaroundDisabled("mesa-broken-dsa-framebuffer-clear"_s))
         #ifdef CORRADE_TARGET_WINDOWS
         && (!(context.detectedDriver() & Context::DetectedDriver::IntelWindows) ||
             context.isDriverWorkaroundDisabled("intel-windows-broken-dsa-framebuffer-clear"_s))
@@ -386,7 +391,10 @@ FramebufferState::FramebufferState(Context& context, Containers::StaticArrayView
         extensions[Extensions::ARB::invalidate_subdata::Index] =
                    Extensions::ARB::invalidate_subdata::string();
 
-        if(context.isExtensionSupported<Extensions::ARB::direct_state_access>()) {
+        if((context.detectedDriver() & Context::DetectedDriver::NVidia) && !context.isDriverWorkaroundDisabled("nv-framebuffer-invalidation-wants-draw-binding"_s)) {
+            invalidateImplementation = &AbstractFramebuffer::invalidateImplementationNVidiaDrawFramebuffer;
+            invalidateSubImplementation = &AbstractFramebuffer::invalidateImplementationNVidiaDrawFramebuffer;
+        } else if(context.isExtensionSupported<Extensions::ARB::direct_state_access>()) {
             /* Extension added above */
             invalidateImplementation = &AbstractFramebuffer::invalidateImplementationDSA;
             invalidateSubImplementation = &AbstractFramebuffer::invalidateImplementationDSA;
@@ -400,21 +408,34 @@ FramebufferState::FramebufferState(Context& context, Containers::StaticArrayView
         invalidateSubImplementation = &AbstractFramebuffer::invalidateImplementationNoOp;
     }
 
-    /* Framebuffer invalidation implementation on ES2 */
+    /* Framebuffer invalidation implementation on ES2. Yep, this is also
+       affected by the NVidia bug. */
     #elif defined(MAGNUM_TARGET_GLES2) && !defined(MAGNUM_TARGET_WEBGL)
     if(context.isExtensionSupported<Extensions::EXT::discard_framebuffer>()) {
         extensions[Extensions::EXT::discard_framebuffer::Index] =
                    Extensions::EXT::discard_framebuffer::string();
 
-        invalidateImplementation = &AbstractFramebuffer::invalidateImplementationDefault;
+        if((context.detectedDriver() & Context::DetectedDriver::NVidia) && !context.isDriverWorkaroundDisabled("nv-framebuffer-invalidation-wants-draw-binding"_s)) {
+            invalidateImplementation = &AbstractFramebuffer::invalidateImplementationNVidiaDrawFramebuffer;
+        } else {
+            invalidateImplementation = &AbstractFramebuffer::invalidateImplementationDefault;
+        }
     } else {
         invalidateImplementation = &AbstractFramebuffer::invalidateImplementationNoOp;
     }
 
-    /* Always available on ES3 */
+    /* Always available on ES3, except for NVidia bugs */
     #elif !(defined(MAGNUM_TARGET_WEBGL) && defined(MAGNUM_TARGET_GLES2))
-    invalidateImplementation = &AbstractFramebuffer::invalidateImplementationDefault;
-    invalidateSubImplementation = &AbstractFramebuffer::invalidateImplementationDefault;
+    #ifndef MAGNUM_TARGET_WEBGL
+    if((context.detectedDriver() & Context::DetectedDriver::NVidia) && !context.isDriverWorkaroundDisabled("nv-framebuffer-invalidation-wants-draw-binding"_s)) {
+        invalidateImplementation = &AbstractFramebuffer::invalidateImplementationNVidiaDrawFramebuffer;
+        invalidateSubImplementation = &AbstractFramebuffer::invalidateImplementationNVidiaDrawFramebuffer;
+    } else
+    #endif
+    {
+        invalidateImplementation = &AbstractFramebuffer::invalidateImplementationDefault;
+        invalidateSubImplementation = &AbstractFramebuffer::invalidateImplementationDefault;
+    }
     #endif
 
     #if !defined(MAGNUM_TARGET_GLES2) && !defined(MAGNUM_TARGET_WEBGL)

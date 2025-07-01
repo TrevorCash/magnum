@@ -2,7 +2,8 @@
     This file is part of Magnum.
 
     Copyright © 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019,
-                2020, 2021, 2022, 2023 Vladimír Vondruš <mosra@centrum.cz>
+                2020, 2021, 2022, 2023, 2024, 2025
+              Vladimír Vondruš <mosra@centrum.cz>
 
     Permission is hereby granted, free of charge, to any person obtaining a
     copy of this software and associated documentation files (the "Software"),
@@ -23,6 +24,8 @@
     DEALINGS IN THE SOFTWARE.
 */
 
+#include <Corrade/Containers/StridedArrayView.h>
+
 #include "Magnum/Magnum.h"
 #include "Magnum/Math/Color.h"
 #include "Magnum/Math/FunctionsBatch.h"
@@ -33,6 +36,7 @@
 #include "Magnum/Math/DualQuaternion.h"
 #include "Magnum/Math/Frustum.h"
 #include "Magnum/Math/Half.h"
+#include "Magnum/Math/PackingBatch.h"
 #include "Magnum/Math/Range.h"
 #include "Magnum/Math/Swizzle.h"
 #include "Magnum/Math/Time.h"
@@ -564,9 +568,11 @@ using namespace Math::Literals;
 
 Color3 a = 0x33b27f_srgbf;      // {0.0331048f, 0.445201f, 0.212231f}
 Color4ub b = 0x33b27fcc_rgba;   // {0x33, 0xb2, 0x7f, 0xcc}
+Color3h c = 0x33b27f_rgbh;      // {0.2_h, 0.6982_h, 0.498_h}
 /* [types-literals-colors] */
 static_cast<void>(a);
 static_cast<void>(b);
+static_cast<void>(c);
 }
 
 {
@@ -1037,6 +1043,38 @@ static_cast<void>(a);
 }
 
 {
+/* [_rgbh] */
+using namespace Math::Literals;
+Color3h a = 0x33b27f_rgbh;      // {0.2_h, 0.6982_h, 0.498_h}
+/* [_rgbh] */
+static_cast<void>(a);
+}
+
+{
+/* [_srgbh] */
+using namespace Math::Literals;
+Color3h a = 0x33b27f_srgbh;     // {0.03311_h, 0.4453_h, 0.2123_h}
+/* [_srgbh] */
+static_cast<void>(a);
+}
+
+{
+/* [_rgbah] */
+using namespace Math::Literals;
+Color4h a = 0x33b27fcc_rgbah;   // {0.2_h, 0.6982_h, 0.498_h, 0.7998_h}
+/* [_rgbah] */
+static_cast<void>(a);
+}
+
+{
+/* [_srgbah] */
+using namespace Math::Literals;
+Color4h a = 0x33b27fcc_srgbah;  // {0.03311_h, 0.4453_h, 0.2123_h, 0.7998_h}
+/* [_srgbah] */
+static_cast<void>(a);
+}
+
+{
 /* [CubicHermite-fromBezier] */
 CubicBezier2D segment;
 auto startPoint = CubicHermite2D::fromBezier(
@@ -1270,6 +1308,39 @@ static_cast<void>(b);
 }
 
 {
+/* [unpackInto] */
+const UnsignedByte src[]{DOXYGEN_ELLIPSIS(0)};
+Float dst[Containers::arraySize(src)];
+Math::unpackInto(Containers::stridedArrayView(src),
+                 Containers::stridedArrayView(dst));
+/* [unpackInto] */
+}
+
+{
+/* [unpackInto-vector-slice] */
+Containers::StridedArrayView1D<const Color3ub> src = DOXYGEN_ELLIPSIS({});
+Containers::StridedArrayView1D<Color3> dst = DOXYGEN_ELLIPSIS({});
+Math::unpackInto(src.slice(&Color3ub::data),
+                 dst.slice(&Color3::data));
+/* [unpackInto-vector-slice] */
+}
+
+{
+/* [unpackInto-slice-flatten] */
+Containers::StridedArrayView2D<const Color4ub> src = DOXYGEN_ELLIPSIS({});
+Containers::StridedArrayView2D<Color4> dst = DOXYGEN_ELLIPSIS({});
+Math::unpackInto(src.asContiguous<0>().slice(&Color4ub::data),
+                 dst.asContiguous<0>().slice(&Color4::data));
+/* [unpackInto-slice-flatten] */
+
+/* [unpackInto-slice-loop] */
+for(std::size_t i = 0; i != src.size()[0]; ++i)
+    Math::unpackInto(src[i].slice(&Color4ub::data),
+                     dst[i].slice(&Color4::data));
+/* [unpackInto-slice-loop] */
+}
+
+{
 Range1D range, a, b;
 constexpr UnsignedInt dimensions = 1;
 typedef Float T;
@@ -1326,6 +1397,19 @@ Matrix4x3 m;
 Float a = m[2][1];
 /* [RectangularMatrix-access] */
 static_cast<void>(a);
+}
+
+{
+/* [RectangularMatrix-multiply-vector] */
+Matrix3x4 m = DOXYGEN_ELLIPSIS({});
+Vector3 v = DOXYGEN_ELLIPSIS({});
+
+/* a1 and a2 contain the same data, just transposed */
+Vector4 a1 = m*v;
+Matrix4x1 a2 = Matrix3x1::fromVector(v)*m.transposed();
+/* [RectangularMatrix-multiply-vector] */
+static_cast<void>(a1);
+static_cast<void>(a2);
 }
 
 {

@@ -4,7 +4,8 @@
     This file is part of Magnum.
 
     Copyright © 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019,
-                2020, 2021, 2022, 2023 Vladimír Vondruš <mosra@centrum.cz>
+                2020, 2021, 2022, 2023, 2024, 2025
+              Vladimír Vondruš <mosra@centrum.cz>
 
     Permission is hereby granted, free of charge, to any person obtaining a
     copy of this software and associated documentation files (the "Software"),
@@ -496,8 +497,8 @@ class MAGNUM_DEBUGTOOLS_EXPORT FrameProfiler::Measurement {
         } _query;
         void* _state;
         Units _units;
-        /* Set to 0 to distinguish immediate measurements (first
-           constructor), however always used as max(_delay, 1) */
+        /* Set to 0 to distinguish immediate measurements (first constructor),
+           however always used as max(_delay, 1) */
         UnsignedInt _delay;
 
         UnsignedInt _current{};
@@ -521,7 +522,7 @@ in the @ref DebugTools-FrameProfiler-usage "FrameProfiler usage documentation":
 
 @snippet DebugTools-gl.cpp FrameProfilerGL-usage
 
-If none if @ref Value::GpuDuration, @ref Value::VertexFetchRatio and
+If none of @ref Value::GpuDuration, @ref Value::VertexFetchRatio and
 @ref Value::PrimitiveClipRatio is not enabled, the class can operate without an
 active OpenGL context.
 

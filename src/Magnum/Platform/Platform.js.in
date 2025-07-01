@@ -2,7 +2,8 @@
     This file is part of Magnum.
 
     Copyright © 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019,
-                2020, 2021, 2022, 2023 Vladimír Vondruš <mosra@centrum.cz>
+                2020, 2021, 2022, 2023, 2024, 2025
+              Vladimír Vondruš <mosra@centrum.cz>
 
     Permission is hereby granted, free of charge, to any person obtaining a
     copy of this software and associated documentation files (the "Software"),
@@ -25,7 +26,7 @@
 
 /* JavaScript called by C++ code in EmscriptenApplication and Sdl2Application.
    Doing it this way instead of having it inline with EM_ASM(), because this
-   provides an actually usable way of expressing  dependencies. With EM_ASM()
+   provides an actually usable way of expressing dependencies. With EM_ASM()
    one would instead have to pass
     -s EXPORTED_FUNCTIONS=[...]
    to the linker, and OF COURSE there still isn't a way to combine multiple of
@@ -140,7 +141,6 @@ mergeInto(LibraryManager.library, {
         };
         window.requestAnimationFrame(drawEvent);
     },
-
 });
 
 // kate: hl javascript

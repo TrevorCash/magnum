@@ -2,7 +2,8 @@
 #   This file is part of Magnum.
 #
 #   Copyright © 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019,
-#               2020, 2021, 2022, 2023 Vladimír Vondruš <mosra@centrum.cz>
+#               2020, 2021, 2022, 2023, 2024, 2025
+#             Vladimír Vondruš <mosra@centrum.cz>
 #
 #   Permission is hereby granted, free of charge, to any person obtaining a
 #   copy of this software and associated documentation files (the "Software"),
@@ -71,13 +72,13 @@ if(MAGNUM_BUILD_DEPRECATED)
     list(APPEND MagnumMath_HEADERS BoolVector.h)
 endif()
 
-set(MagnumMath_INTERNAL_HEADERS
+set(MagnumMath_PRIVATE_HEADERS
     Implementation/halfTables.hpp)
 
 # Force IDEs to display all header files in project view
 add_custom_target(MagnumMath SOURCES
     ${MagnumMath_HEADERS}
-    ${MagnumMath_INTERNAL_HEADERS})
+    ${MagnumMath_PRIVATE_HEADERS})
 
 install(FILES ${MagnumMath_HEADERS} DESTINATION ${MAGNUM_INCLUDE_INSTALL_DIR}/Math)
 

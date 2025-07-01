@@ -4,7 +4,8 @@
     This file is part of Magnum.
 
     Copyright © 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019,
-                2020, 2021, 2022, 2023 Vladimír Vondruš <mosra@centrum.cz>
+                2020, 2021, 2022, 2023, 2024, 2025
+              Vladimír Vondruš <mosra@centrum.cz>
 
     Permission is hereby granted, free of charge, to any person obtaining a
     copy of this software and associated documentation files (the "Software"),
@@ -143,7 +144,7 @@ template<UnsignedInt dimensions, class T> class Range {
         constexpr /*implicit*/ Range(const VectorType& min, const VectorType& max) noexcept: _min{min}, _max{max} {}
         /** @overload */
         #ifndef DOXYGEN_GENERATING_OUTPUT
-        template<UnsignedInt d = dimensions, class = typename std::enable_if<d == 1>::type>
+        template<UnsignedInt d = dimensions, typename std::enable_if<d == 1, int>::type = 0>
         #endif
         constexpr /*implicit*/ Range(const Vector<dimensions, T>& min, const Vector<dimensions, T>& max) noexcept: _min{Implementation::RangeTraits<dimensions, T>::fromVector(min)}, _max{Implementation::RangeTraits<dimensions, T>::fromVector(max)} {}
 
@@ -160,7 +161,7 @@ template<UnsignedInt dimensions, class T> class Range {
 
         /** @overload */
         #ifndef DOXYGEN_GENERATING_OUTPUT
-        template<UnsignedInt d = dimensions, class = typename std::enable_if<d != 1>::type>
+        template<UnsignedInt d = dimensions, typename std::enable_if<d != 1, int>::type = 0>
         #endif
         constexpr /*implicit*/ Range(const Containers::Pair<Vector<dimensions, T>, Vector<dimensions, T>>& minmax) noexcept: _min{minmax.first()}, _max{minmax.second()} {}
 
@@ -182,10 +183,22 @@ template<UnsignedInt dimensions, class T> class Range {
             return Implementation::RangeConverter<dimensions, T, U>::to(*this);
         }
 
-        /** @brief Equality comparison */
+        /**
+         * @brief Equality comparison
+         *
+         * Done by comparing the underlying vectors, which internally uses
+         * @ref TypeTraits::equals(), i.e. a fuzzy compare for floating-point
+         * types.
+         */
         bool operator==(const Range<dimensions, T>& other) const;
 
-        /** @brief Non-equality comparison */
+        /**
+         * @brief Non-equality comparison
+         *
+         * Done by comparing the underlying vectors, which internally uses
+         * @ref TypeTraits::equals(), i.e. a fuzzy compare for floating-point
+         * types.
+         */
         bool operator!=(const Range<dimensions, T>& other) const {
             return !operator==(other);
         }
@@ -298,7 +311,7 @@ template<UnsignedInt dimensions, class T> class Range {
          * @m_since_latest
          */
         #ifndef DOXYGEN_GENERATING_OUTPUT
-        template<UnsignedInt d = dimensions, class = typename std::enable_if<d != 1>::type>
+        template<UnsignedInt d = dimensions, typename std::enable_if<d != 1, int>::type = 0>
         #endif
         Range<dimensions, T> scaled(T scaling) const {
             return {_min*scaling, _max*scaling};
@@ -321,7 +334,7 @@ template<UnsignedInt dimensions, class T> class Range {
          * @m_since_latest
          */
         #ifndef DOXYGEN_GENERATING_OUTPUT
-        template<UnsignedInt d = dimensions, class = typename std::enable_if<d != 1>::type>
+        template<UnsignedInt d = dimensions, typename std::enable_if<d != 1, int>::type = 0>
         #endif
         Range<dimensions, T> scaledFromCenter(T scaling) const {
             /* Can't use *T(0.5) because that won't work for integers */
@@ -382,7 +395,7 @@ template<UnsignedInt dimensions, class T> class Range {
 };
 
 #ifndef DOXYGEN_GENERATING_OUTPUT
-#define MAGNUM_RANGE_SUBCLASS_IMPLEMENTATION(dimensions, Type, VectorType)  \
+#define _MAGNUM_RANGE_SUBCLASS_IMPLEMENTATION(dimensions, Type, VectorType)  \
     static Type<T> fromSize(const VectorType<T>& min, const VectorType<T>& size) { \
         return Range<dimensions, T>::fromSize(min, size);                   \
     }                                                                       \
@@ -463,6 +476,9 @@ template<class T> class Range2D: public Range<2, T> {
          * @m_since{2020,06}
          */
         constexpr /*implicit*/ Range2D(const Containers::Pair<Vector<2, T>, Vector<2, T>>& minmax) noexcept: Range<2, T>{minmax.first(), minmax.second()} {}
+
+        /* Cannot have a constructor from X and Y range as
+           Range2D{{0, 1}, {2, 3}} would then be ambiguous :/ */
 
         /** @copydoc Range(const Range<dimensions, U>&) */
         template<class U> constexpr explicit Range2D(const Range2D<U>& other) noexcept: Range<2, T>(other) {}
@@ -568,7 +584,7 @@ template<class T> class Range2D: public Range<2, T> {
             return (Range<2, T>::min().y() + Range<2, T>::max().y())/T(2);
         }
 
-        MAGNUM_RANGE_SUBCLASS_IMPLEMENTATION(2, Range2D, Vector2)
+        _MAGNUM_RANGE_SUBCLASS_IMPLEMENTATION(2, Range2D, Vector2)
 };
 
 /**
@@ -595,6 +611,13 @@ template<class T> class Range3D: public Range<3, T> {
 
         /** @copydoc Range(const VectorType&, const VectorType&) */
         constexpr /*implicit*/ Range3D(const Vector3<T>& min, const Vector3<T>& max) noexcept: Range<3, T>(min, max) {}
+
+        /* A Range2D  constructor from X and Y range would cause
+           Range2D{{0, 1}, {2, 3}} to be ambiguous, thus for consistency
+           there's no Range3D constructor from a X, Y and Z range even though
+           it wouldn't be ambiguous. Similarly there is no constructor from a
+           XY and Z range because then Range3D{{}, {1, 2}} would be ambiguous
+           as well :/ */
 
         /**
          * @brief Construct a range from a pair of minimal and maximal coordinates
@@ -767,7 +790,7 @@ template<class T> class Range3D: public Range<3, T> {
             return (Range<3, T>::min().z() + Range<3, T>::max().z())/T(2);
         }
 
-        MAGNUM_RANGE_SUBCLASS_IMPLEMENTATION(3, Range3D, Vector3)
+        _MAGNUM_RANGE_SUBCLASS_IMPLEMENTATION(3, Range3D, Vector3)
 };
 
 /** @relatesalso Range

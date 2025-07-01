@@ -2,7 +2,8 @@
 #   This file is part of Magnum.
 #
 #   Copyright © 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019,
-#               2020, 2021, 2022, 2023 Vladimír Vondruš <mosra@centrum.cz>
+#               2020, 2021, 2022, 2023, 2024, 2025
+#             Vladimír Vondruš <mosra@centrum.cz>
 #
 #   Permission is hereby granted, free of charge, to any person obtaining a
 #   copy of this software and associated documentation files (the "Software"),
@@ -77,15 +78,16 @@ endif()
 corrade_add_test(TextAbstractShaperTest AbstractShaperTest.cpp
     LIBRARIES MagnumTextTestLib)
 
-corrade_add_test(TextAlignmentTest AlignmentTest.cpp LIBRARIES MagnumText)
+corrade_add_test(TextAlignmentTest AlignmentTest.cpp LIBRARIES MagnumTextTestLib)
 corrade_add_test(TextDirectionTest DirectionTest.cpp LIBRARIES MagnumText)
 corrade_add_test(TextFeatureTest FeatureTest.cpp LIBRARIES MagnumTextTestLib)
 corrade_add_test(TextRendererTest RendererTest.cpp LIBRARIES MagnumTextTestLib)
 corrade_add_test(TextScriptTest ScriptTest.cpp LIBRARIES MagnumTextTestLib)
 
 if(MAGNUM_TARGET_GL)
-    corrade_add_test(TextGlyphCacheTest GlyphCacheTest.cpp LIBRARIES MagnumText)
-    corrade_add_test(TextDistanceFieldGlyphCacheTest DistanceFieldGlyphCacheTest.cpp LIBRARIES MagnumText)
+    corrade_add_test(TextGlyphCacheGL_Test GlyphCacheGL_Test.cpp LIBRARIES MagnumText)
+    corrade_add_test(TextDistanceFieldGlyphCacheGL_Test DistanceFieldGlyphCacheGL_Test.cpp LIBRARIES MagnumText)
+    corrade_add_test(TextRendererGL_Test RendererGL_Test.cpp LIBRARIES MagnumText)
 
     if(MAGNUM_BUILD_GL_TESTS)
         corrade_add_test(TextDistanceFieldGlyphCacheGLTest DistanceFieldGlyphCacheGLTest.cpp
@@ -116,12 +118,35 @@ if(MAGNUM_TARGET_GL)
 
         corrade_add_test(TextGlyphCacheGLTest GlyphCacheGLTest.cpp
             LIBRARIES
-                MagnumText
+                MagnumTextTestLib
                 MagnumOpenGLTester
                 MagnumDebugTools)
+
         corrade_add_test(TextRendererGLTest RendererGLTest.cpp
             LIBRARIES
+                MagnumDebugTools
+                MagnumShaders
                 MagnumTextTestLib
-                MagnumOpenGLTester)
+                MagnumOpenGLTester
+            FILES
+                render.tga
+                render-nothing.tga)
+        target_include_directories(TextRendererGLTest PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/$<CONFIG>)
+        if(MAGNUM_BUILD_PLUGINS_STATIC)
+            if(MAGNUM_WITH_ANYIMAGEIMPORTER)
+                target_link_libraries(TextRendererGLTest PRIVATE AnyImageImporter)
+            endif()
+            if(MAGNUM_WITH_TGAIMPORTER)
+                target_link_libraries(TextRendererGLTest PRIVATE TgaImporter)
+            endif()
+        else()
+            # So the plugins get properly built when building the test
+            if(MAGNUM_WITH_ANYIMAGEIMPORTER)
+                add_dependencies(TextRendererGLTest AnyImageImporter)
+            endif()
+            if(MAGNUM_WITH_TGAIMPORTER)
+                add_dependencies(TextRendererGLTest TgaImporter)
+            endif()
+        endif()
     endif()
 endif()

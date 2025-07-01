@@ -2,7 +2,8 @@
     This file is part of Magnum.
 
     Copyright © 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019,
-                2020, 2021, 2022, 2023 Vladimír Vondruš <mosra@centrum.cz>
+                2020, 2021, 2022, 2023, 2024, 2025
+              Vladimír Vondruš <mosra@centrum.cz>
 
     Permission is hereby granted, free of charge, to any person obtaining a
     copy of this software and associated documentation files (the "Software"),
@@ -40,6 +41,9 @@
 #include "Magnum/GL/Framebuffer.h"
 #include "Magnum/GL/CubeMapTexture.h"
 #include "Magnum/GL/Texture.h"
+#ifndef MAGNUM_TARGET_GLES2
+#include "Magnum/GL/TextureArray.h"
+#endif
 #include "Magnum/GL/TextureFormat.h"
 #include "Magnum/Math/Range.h"
 #include "Magnum/SceneGraph/Drawable.h"
@@ -170,14 +174,28 @@ Image2D image = DebugTools::textureSubImage(texture, 0, rect,
 /* [textureSubImage-2D-rvalue] */
 }
 
-#ifndef MAGNUM_TARGET_GLES2
+#if defined(MAGNUM_BUILD_DEPRECATED) && !defined(MAGNUM_TARGET_GLES2)
 {
 GL::Texture2D texture;
 Range2Di rect;
+CORRADE_IGNORE_DEPRECATED_PUSH
 /* [textureSubImage-2D-rvalue-buffer] */
 GL::BufferImage2D image = DebugTools::textureSubImage(texture, 0, rect,
     {PixelFormat::RGBA8Unorm}, GL::BufferUsage::StaticRead);
 /* [textureSubImage-2D-rvalue-buffer] */
+CORRADE_IGNORE_DEPRECATED_POP
+}
+#endif
+
+#ifndef MAGNUM_TARGET_GLES2
+{
+GL::Texture2DArray texture;
+Range2Di rect;
+Int layer{};
+/* [textureSubImage-array-rvalue] */
+Image2D image = DebugTools::textureSubImage(texture, 0, layer, rect,
+    {PixelFormat::RGBA8Unorm});
+/* [textureSubImage-array-rvalue] */
 }
 #endif
 
@@ -190,15 +208,17 @@ Image2D image = DebugTools::textureSubImage(texture,
 /* [textureSubImage-cubemap-rvalue] */
 }
 
-#ifndef MAGNUM_TARGET_GLES2
+#if defined(MAGNUM_BUILD_DEPRECATED) && !defined(MAGNUM_TARGET_GLES2)
 {
 GL::CubeMapTexture texture;
 Range2Di rect;
+CORRADE_IGNORE_DEPRECATED_PUSH
 /* [textureSubImage-cubemap-rvalue-buffer] */
 GL::BufferImage2D image = DebugTools::textureSubImage(texture,
     GL::CubeMapCoordinate::PositiveX, 0, rect, {PixelFormat::RGBA8Unorm},
     GL::BufferUsage::StaticRead);
 /* [textureSubImage-cubemap-rvalue-buffer] */
+CORRADE_IGNORE_DEPRECATED_POP
 }
 #endif
 }
@@ -211,7 +231,7 @@ ImageView2D expected{PixelFormat::RGB8Unorm, {}};
 /* [CompareImage-pixels-rgb] */
 Image2D image = fb.read(fb.viewport(), {PixelFormat::RGBA8Unorm});
 
-CORRADE_COMPARE_AS(Containers::arrayCast<Color3ub>(image.pixels<Color4ub>()),
+CORRADE_COMPARE_AS(image.pixels<Color4ub>().slice(&Color4ub::rgb),
     "expected.png", DebugTools::CompareImageToFile);
 /* [CompareImage-pixels-rgb] */
 }

@@ -2,7 +2,8 @@
     This file is part of Magnum.
 
     Copyright © 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019,
-                2020, 2021, 2022, 2023 Vladimír Vondruš <mosra@centrum.cz>
+                2020, 2021, 2022, 2023, 2024, 2025
+              Vladimír Vondruš <mosra@centrum.cz>
 
     Permission is hereby granted, free of charge, to any person obtaining a
     copy of this software and associated documentation files (the "Software"),
@@ -23,12 +24,10 @@
     DEALINGS IN THE SOFTWARE.
 */
 
-#include <sstream>
 #include <Corrade/Containers/ArrayView.h>
-#include <Corrade/Containers/StringView.h>
+#include <Corrade/Containers/String.h>
 #include <Corrade/TestSuite/Tester.h>
 #include <Corrade/TestSuite/Compare/Numeric.h>
-#include <Corrade/Utility/DebugStl.h>
 
 #include "Magnum/Vk/Device.h"
 #include "Magnum/Vk/Shader.h"
@@ -375,10 +374,10 @@ void ShaderSetTest::addShaderTooManyStages() {
        .addShader({}, {}, {})
        .addShader({}, {}, {});
 
-    std::ostringstream out;
+    Containers::String out;
     Error redirectError{&out};
     set.addShader({}, {}, {});
-    CORRADE_COMPARE(out.str(), "Vk::ShaderSet::addShader(): too many stages, expected at most 6\n");
+    CORRADE_COMPARE(out, "Vk::ShaderSet::addShader(): too many stages, expected at most 6\n");
 }
 
 }}}}

@@ -4,7 +4,8 @@
     This file is part of Magnum.
 
     Copyright © 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019,
-                2020, 2021, 2022, 2023 Vladimír Vondruš <mosra@centrum.cz>
+                2020, 2021, 2022, 2023, 2024, 2025
+              Vladimír Vondruš <mosra@centrum.cz>
     Copyright © 2016, 2020 Jonathan Hale <squareys@googlemail.com>
 
     Permission is hereby granted, free of charge, to any person obtaining a
@@ -40,10 +41,6 @@
 
 #include "Magnum/Math/Matrix4.h"
 #include "Magnum/Math/Vector4.h"
-
-#ifdef MAGNUM_BUILD_DEPRECATED
-#include <Corrade/Containers/ArrayView.h> /** @todo remove when planes() is gone */
-#endif
 
 #ifdef CORRADE_TARGET_WINDOWS /* I so HATE windef.h */
 #undef near
@@ -120,7 +117,12 @@ template<class T> class Frustum {
             return Implementation::FrustumConverter<T, U>::to(*this);
         }
 
-        /** @brief Equality comparison */
+        /**
+         * @brief Equality comparison
+         *
+         * Done by comparing the underlying vectors, which internally uses
+         * @ref TypeTraits::equals(), i.e. a fuzzy compare.
+         */
         bool operator==(const Frustum<T>& other) const {
             for(std::size_t i = 0; i != 6; ++i)
                 if(_data[i] != other._data[i]) return false;
@@ -128,7 +130,12 @@ template<class T> class Frustum {
             return true;
         }
 
-        /** @brief Non-equality comparison */
+        /**
+         * @brief Non-equality comparison
+         *
+         * Done by comparing the underlying vectors, which internally uses
+         * @ref TypeTraits::equals(), i.e. a fuzzy compare.
+         */
         bool operator!=(const Frustum<T>& other) const {
             return !operator==(other);
         }
@@ -161,18 +168,6 @@ template<class T> class Frustum {
            wins. */
         auto data() const -> const T(&)[24] {
             return reinterpret_cast<const T(&)[24]>(_data);
-        }
-        #endif
-
-        #ifdef MAGNUM_BUILD_DEPRECATED
-        /**
-         * @brief Frustum planes
-         * @m_deprecated_since{2019,10} Use @ref operator[](std::size_t) const,
-         *      @ref data() or @ref begin() / @ref end() instead.
-         */
-        constexpr CORRADE_DEPRECATED("use operator[](), data() or begin() / end() instead") Containers::StaticArrayView<6, const Vector4<T>> planes() const {
-            /* GCC 4.8 needs explicit construction */
-            return Containers::StaticArrayView<6, const Vector4<T>>{_data};
         }
         #endif
 

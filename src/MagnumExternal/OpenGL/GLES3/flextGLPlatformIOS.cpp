@@ -2,7 +2,8 @@
     This file is part of Magnum.
 
     Copyright © 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019,
-                2020, 2021, 2022, 2023 Vladimír Vondruš <mosra@centrum.cz>
+                2020, 2021, 2022, 2023, 2024, 2025
+              Vladimír Vondruš <mosra@centrum.cz>
 
     Permission is hereby granted, free of charge, to any person obtaining a
     copy of this software and associated documentation files (the "Software"),
@@ -170,6 +171,7 @@
 #undef glTexStorage3DMultisampleOES
 #undef glTextureViewOES
 #undef glFramebufferTextureMultiviewOVR
+#undef glNamedFramebufferTextureMultiviewOVR
 
 #define GLES_SILENCE_DEPRECATION /* YES I KNOW, APPLE! FFS */
 #include <OpenGLES/ES3/glext.h>
@@ -463,5 +465,6 @@ void flextGLInit(Magnum::GL::Context&) {
     /* GL_OVR_multiview */
     #if GL_OVR_multiview
     flextGL.FramebufferTextureMultiviewOVR = reinterpret_cast<void(APIENTRY*)(GLenum, GLenum, GLuint, GLint, GLint, GLsizei)>(glFramebufferTextureMultiviewOVR);
+    flextGL.NamedFramebufferTextureMultiviewOVR = reinterpret_cast<void(APIENTRY*)(GLuint, GLenum, GLuint, GLint, GLint, GLsizei)>(glNamedFramebufferTextureMultiviewOVR);
     #endif
 }

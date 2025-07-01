@@ -4,7 +4,8 @@
     This file is part of Magnum.
 
     Copyright © 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019,
-                2020, 2021, 2022, 2023 Vladimír Vondruš <mosra@centrum.cz>
+                2020, 2021, 2022, 2023, 2024, 2025
+              Vladimír Vondruš <mosra@centrum.cz>
 
     Permission is hereby granted, free of charge, to any person obtaining a
     copy of this software and associated documentation files (the "Software"),
@@ -111,7 +112,9 @@ class Half {
          * @brief Equality comparison
          *
          * Returns `false` if one of the values is half-float representation of
-         * NaN, otherwise does bitwise comparison.
+         * NaN, otherwise does bitwise comparison. Note that, unlike with other
+         * floating-point Magnum math types, due to the limited precision of
+         * half floats it's *not* a fuzzy compare.
          */
         constexpr bool operator==(Half other) const {
             return (((      _data & 0x7c00) == 0x7c00 && (      _data & 0x03ff)) ||
@@ -183,12 +186,27 @@ namespace Literals {
     #endif
     namespace HalfLiterals {
 
+/* According to https://wg21.link/CWG2521, space between "" and literal name is
+   deprecated because _Uppercase or __double names could be treated as reserved
+   depending on whether the space was present or not, and whitespace is not
+   load-bearing in any other contexts. Clang 17+ adds an off-by-default warning
+   for this; GCC 4.8 however *requires* the space there, so until GCC 4.8
+   support is dropped, we suppress this warning instead of removing the
+   space. GCC 15 now has the same warning but it's enabled by default on
+   -std=c++23. */
+#if (defined(CORRADE_TARGET_CLANG) && __clang_major__ >= 17) || (defined(CORRADE_TARGET_GCC) && !defined(CORRADE_TARGET_CLANG) && __GNUC__ >= 15)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-literal-operator"
+#endif
 /** @relatesalso Magnum::Math::Half
 @brief Half-float literal
 
 See @ref Half for more information.
 */
-inline Half operator "" _h(long double value) { return Half(Float(value)); }
+inline Half operator"" _h(long double value) { return Half(Float(value)); }
+#if (defined(CORRADE_TARGET_CLANG) && __clang_major__ >= 17) || (defined(CORRADE_TARGET_GCC) && !defined(CORRADE_TARGET_CLANG) && __GNUC__ >= 15)
+#pragma GCC diagnostic pop
+#endif
 
 }}
 

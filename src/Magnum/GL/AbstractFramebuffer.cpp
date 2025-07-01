@@ -2,7 +2,8 @@
     This file is part of Magnum.
 
     Copyright © 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019,
-                2020, 2021, 2022, 2023 Vladimír Vondruš <mosra@centrum.cz>
+                2020, 2021, 2022, 2023, 2024, 2025
+              Vladimír Vondruš <mosra@centrum.cz>
 
     Permission is hereby granted, free of charge, to any person obtaining a
     copy of this software and associated documentation files (the "Software"),
@@ -27,6 +28,7 @@
 
 #include "Magnum/Image.h"
 #include "Magnum/ImageView.h"
+#include "Magnum/Implementation/ImageProperties.h"
 #ifndef MAGNUM_TARGET_GLES2
 #include "Magnum/GL/BufferImage.h"
 #endif
@@ -497,25 +499,35 @@ void AbstractFramebuffer::copySubImage(const Range2Di& rectangle, CubeMapTexture
 }
 #endif
 
+#if !(defined(MAGNUM_TARGET_WEBGL) && defined(MAGNUM_TARGET_GLES2))
 void AbstractFramebuffer::invalidateImplementationNoOp(AbstractFramebuffer&, GLsizei, const GLenum* const) {}
 
 void AbstractFramebuffer::invalidateImplementationDefault(AbstractFramebuffer& self, const GLsizei count, const GLenum* const attachments) {
     #ifndef MAGNUM_TARGET_GLES2
     glInvalidateFramebuffer(GLenum(self.bindInternal()), count, attachments);
-    #elif !defined(CORRADE_TARGET_EMSCRIPTEN)
-    glDiscardFramebufferEXT(GLenum(self.bindInternal()), count, attachments);
     #else
-    static_cast<void>(self);
-    static_cast<void>(count);
-    static_cast<void>(attachments);
-    CORRADE_INTERNAL_ASSERT_UNREACHABLE(); /* LCOV_EXCL_LINE */
+    glDiscardFramebufferEXT(GLenum(self.bindInternal()), count, attachments);
     #endif
 }
+
+#ifndef MAGNUM_TARGET_WEBGL
+void AbstractFramebuffer::invalidateImplementationNVidiaDrawFramebuffer(AbstractFramebuffer& self, const GLsizei count, const GLenum* const attachments) {
+    /* See the "nv-framebuffer-invalidation-wants-draw-binding" workaround for
+       details */
+    self.bindInternal(FramebufferTarget::Draw);
+    #ifndef MAGNUM_TARGET_GLES2
+    glInvalidateFramebuffer(GL_DRAW_FRAMEBUFFER, count, attachments);
+    #else
+    glDiscardFramebufferEXT(GL_DRAW_FRAMEBUFFER_APPLE, count, attachments);
+    #endif
+}
+#endif
 
 #ifndef MAGNUM_TARGET_GLES
 void AbstractFramebuffer::invalidateImplementationDSA(AbstractFramebuffer& self, const GLsizei count, const GLenum* const attachments) {
     glInvalidateNamedFramebufferData(self._id, count, attachments);
 }
+#endif
 #endif
 
 #ifndef MAGNUM_TARGET_GLES2
@@ -524,6 +536,15 @@ void AbstractFramebuffer::invalidateImplementationNoOp(AbstractFramebuffer&, GLs
 void AbstractFramebuffer::invalidateImplementationDefault(AbstractFramebuffer& self, const GLsizei count, const GLenum* const attachments, const Range2Di& rectangle) {
     glInvalidateSubFramebuffer(GLenum(self.bindInternal()), count, attachments, rectangle.left(), rectangle.bottom(), rectangle.sizeX(), rectangle.sizeY());
 }
+
+#ifndef MAGNUM_TARGET_WEBGL
+void AbstractFramebuffer::invalidateImplementationNVidiaDrawFramebuffer(AbstractFramebuffer& self, const GLsizei count, const GLenum* const attachments, const Range2Di& rectangle) {
+    /* See the "nv-framebuffer-invalidation-wants-draw-binding" workaround for
+       details */
+    self.bindInternal(FramebufferTarget::Draw);
+    glInvalidateSubFramebuffer(GL_DRAW_FRAMEBUFFER, count, attachments, rectangle.left(), rectangle.bottom(), rectangle.sizeX(), rectangle.sizeY());
+}
+#endif
 
 #ifndef MAGNUM_TARGET_GLES
 void AbstractFramebuffer::invalidateImplementationDSA(AbstractFramebuffer& self, const GLsizei count, const GLenum* const attachments, const Range2Di& rectangle) {

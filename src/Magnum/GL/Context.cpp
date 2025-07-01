@@ -2,7 +2,8 @@
     This file is part of Magnum.
 
     Copyright © 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019,
-                2020, 2021, 2022, 2023 Vladimír Vondruš <mosra@centrum.cz>
+                2020, 2021, 2022, 2023, 2024, 2025
+              Vladimír Vondruš <mosra@centrum.cz>
 
     Permission is hereby granted, free of charge, to any person obtaining a
     copy of this software and associated documentation files (the "Software"),
@@ -300,6 +301,8 @@ constexpr Extension ExtensionList[]{
     Extensions::EXT::texture_norm16{},
     #endif
     Extensions::KHR::parallel_shader_compile{},
+    Extensions::MAGNUM::compressed_texture_astc_hdr{},
+    Extensions::MAGNUM::compressed_texture_astc_ldr{},
     #ifndef MAGNUM_TARGET_GLES2
     Extensions::NV::shader_noperspective_interpolation{},
     Extensions::OES::draw_buffers_indexed{},
@@ -696,10 +699,10 @@ Context* currentContext = nullptr;
    called from. To avoid #ifdef hell in code below, the currentContext is
    redefined to return a value from this uniqueness-ensuring function. */
 #if defined(CORRADE_TARGET_WINDOWS) && defined(MAGNUM_BUILD_STATIC_UNIQUE_GLOBALS) && !defined(CORRADE_TARGET_WINDOWS_RT)
-/* Clang-CL (and regular Clang as well) complains that the function has a
-   return type incompatible with C. I don't care, I only need an unmangled name
-   to look up later at runtime. */
-#ifdef CORRADE_TARGET_CLANG
+/* MinGW Clang and Clang-CL complains that the function has a return type
+   incompatible with C. I don't care, I only need an unmangled name to look up
+   later at runtime. */
+#if defined(CORRADE_TARGET_CLANG_CL) || (defined(CORRADE_TARGET_MINGW) && defined(CORRADE_TARGET_CLANG))
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wreturn-type-c-linkage"
 #endif
@@ -1293,9 +1296,8 @@ Context::Configuration::~Configuration() = default;
 
 Context::Configuration& Context::Configuration::operator=(const Configuration& other) {
     _flags = other._flags;
-    arrayResize(_disabledWorkarounds, 0);
-    /** @todo arrayClear(), ffs */
-    arrayResize(_disabledExtensions, NoInit, 0);
+    arrayClear(_disabledWorkarounds);
+    arrayClear(_disabledExtensions);
     addDisabledWorkarounds(other._disabledWorkarounds);
     addDisabledExtensions(other._disabledExtensions);
     return *this;
@@ -1320,7 +1322,6 @@ Context::Configuration& Context::Configuration::addDisabledExtensions(std::initi
     return addDisabledExtensions(Containers::arrayView(extensions));
 }
 
-#ifndef DOXYGEN_GENERATING_OUTPUT
 #ifndef MAGNUM_TARGET_WEBGL
 Debug& operator<<(Debug& debug, const Context::Flag value) {
     const bool packed = debug.immediateFlags() >= Debug::Flag::Packed;
@@ -1414,6 +1415,5 @@ Debug& operator<<(Debug& debug, const Context::DetectedDrivers value) {
         #endif
     });
 }
-#endif
 
 }}

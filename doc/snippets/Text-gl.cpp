@@ -2,7 +2,8 @@
     This file is part of Magnum.
 
     Copyright © 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019,
-                2020, 2021, 2022, 2023 Vladimír Vondruš <mosra@centrum.cz>
+                2020, 2021, 2022, 2023, 2024, 2025
+              Vladimír Vondruš <mosra@centrum.cz>
 
     Permission is hereby granted, free of charge, to any person obtaining a
     copy of this software and associated documentation files (the "Software"),
@@ -29,10 +30,24 @@
 #include "Magnum/PixelFormat.h"
 #include "Magnum/Math/Color.h"
 #include "Magnum/Math/Matrix3.h"
+#include "Magnum/Math/Matrix4.h"
+#include "Magnum/Math/Range.h"
+#include "Magnum/GL/MeshView.h"
+#include "Magnum/GL/Renderer.h"
 #include "Magnum/Shaders/VectorGL.h"
+#include "Magnum/Shaders/DistanceFieldVectorGL.h"
 #include "Magnum/Text/AbstractFont.h"
-#include "Magnum/Text/DistanceFieldGlyphCache.h"
-#include "Magnum/Text/Renderer.h"
+#include "Magnum/Text/AbstractShaper.h"
+#include "Magnum/Text/DistanceFieldGlyphCacheGL.h"
+#include "Magnum/Text/RendererGL.h"
+
+#ifdef MAGNUM_BUILD_DEPRECATED
+#include <string>
+#include <tuple>
+
+#include "Magnum/GL/Buffer.h"
+#include "Magnum/GL/Mesh.h"
+#endif
 
 #define DOXYGEN_ELLIPSIS(...) __VA_ARGS__
 
@@ -41,8 +56,6 @@ using namespace Magnum::Math::Literals;
 
 namespace {
     Vector2i windowSize() { return {}; }
-    Vector2i framebufferSize() { return {}; }
-    Vector2 dpiScaling() { return {}; }
 }
 
 /* Make sure the name doesn't conflict with any other snippets to avoid linker
@@ -58,57 +71,209 @@ Containers::Pointer<Text::AbstractFont> font =
 if(!font->openFile("font.ttf", 12.0f))
     Fatal{} << "Can't open font.ttf with StbTrueTypeFont";
 
-Text::GlyphCache cache{Vector2i{128}};
-font->fillGlyphCache(cache, "abcdefghijklmnopqrstuvwxyz"
-                            "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
-                            "0123456789?!:;,. ");
+Text::GlyphCacheGL cache{PixelFormat::R8Unorm, {256, 256}};
+if(!font->fillGlyphCache(cache, "abcdefghijklmnopqrstuvwxyz"
+                                "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+                                "0123456789?!:;,. "))
+    Fatal{} << "Glyph cache too small to fit all characters";
 /* [AbstractFont-usage] */
 }
 
 {
-/* [AbstractGlyphCache-filling-construct] */
-Text::GlyphCache cache{Vector2i{512}};
-/* [AbstractGlyphCache-filling-construct] */
+/* [AbstractGlyphCache-usage-construct] */
+Text::GlyphCacheGL cache{PixelFormat::R8Unorm, {256, 256}};
+/* [AbstractGlyphCache-usage-construct] */
+
+/* [AbstractGlyphCache-usage-draw] */
+Text::RendererGL renderer{cache};
+DOXYGEN_ELLIPSIS()
+
+Shaders::VectorGL2D shader;
+shader
+    DOXYGEN_ELLIPSIS()
+    .bindVectorTexture(cache.texture())
+    .draw(renderer.mesh());
+/* [AbstractGlyphCache-usage-draw] */
 }
 
+#ifndef MAGNUM_TARGET_GLES2
 {
-/* -Wnonnull in GCC 11+  "helpfully" says "this is null" if I don't initialize
-   the font pointer. I don't care, I just want you to check compilation errors,
-   not more! */
 PluginManager::Manager<Text::AbstractFont> manager;
-/* [DistanceFieldGlyphCache-usage] */
+/* [GlyphCacheArrayGL-usage] */
 Containers::Pointer<Text::AbstractFont> font = DOXYGEN_ELLIPSIS(manager.loadAndInstantiate(""));
-font->openFile("font.ttf", 96.0f);
 
-Text::DistanceFieldGlyphCache cache{Vector2i{1024}, Vector2i{128}, 12};
-font->fillGlyphCache(cache, "abcdefghijklmnopqrstuvwxyz"
-                            "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
-                            "0123456789?!:;,. ");
-/* [DistanceFieldGlyphCache-usage] */
+Text::GlyphCacheArrayGL cache{PixelFormat::R8Unorm, {256, 256, 8}};
+if(!font->fillGlyphCache(cache, "abcdefghijklmnopqrstuvwxyz"
+                                "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+                                "0123456789?!:;,. "))
+    Fatal{} << "Glyph cache too small to fit all characters";
+/* [GlyphCacheArrayGL-usage] */
+
+/* [GlyphCacheArrayGL-usage-draw] */
+Text::RendererGL renderer{cache};
+DOXYGEN_ELLIPSIS()
+
+Shaders::VectorGL2D shader{Shaders::VectorGL2D::Configuration{}
+    .setFlags(Shaders::VectorGL2D::Flag::TextureArrays)
+};
+shader
+    DOXYGEN_ELLIPSIS()
+    .bindVectorTexture(cache.texture())
+    .draw(renderer.mesh());
+/* [GlyphCacheArrayGL-usage-draw] */
 }
+#endif
 
 {
 /* -Wnonnull in GCC 11+  "helpfully" says "this is null" if I don't initialize
    the font pointer. I don't care, I just want you to check compilation errors,
    not more! */
 PluginManager::Manager<Text::AbstractFont> manager;
-/* [GlyphCache-usage] */
+/* [DistanceFieldGlyphCacheGL-usage] */
 Containers::Pointer<Text::AbstractFont> font = DOXYGEN_ELLIPSIS(manager.loadAndInstantiate(""));
-font->openFile("font.ttf", 12.0f);
+font->openFile("font.ttf", 48.0f);
 
-Text::GlyphCache cache{Vector2i{128}};
-font->fillGlyphCache(cache, "abcdefghijklmnopqrstuvwxyz"
-                            "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
-                            "0123456789?!:;,. ");
-/* [GlyphCache-usage] */
+Text::DistanceFieldGlyphCacheGL cache{{512, 512}, {128, 128}, 12};
+if(!font->fillGlyphCache(cache, "abcdefghijklmnopqrstuvwxyz"
+                                "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+                                "0123456789?!:;,. "))
+    Fatal{} << "Glyph cache too small to fit all characters";
+/* [DistanceFieldGlyphCacheGL-usage] */
+
+/* [DistanceFieldGlyphCacheGL-usage-draw] */
+Text::RendererGL renderer{cache};
+DOXYGEN_ELLIPSIS()
+
+Shaders::DistanceFieldVectorGL2D shader;
+shader
+    DOXYGEN_ELLIPSIS()
+    .bindVectorTexture(cache.texture())
+    .draw(renderer.mesh());
+/* [DistanceFieldGlyphCacheGL-usage-draw] */
 }
 
+#ifndef MAGNUM_TARGET_GLES2
+{
+PluginManager::Manager<Text::AbstractFont> manager;
+/* [DistanceFieldGlyphCacheArrayGL-usage] */
+Containers::Pointer<Text::AbstractFont> font = DOXYGEN_ELLIPSIS(manager.loadAndInstantiate(""));
+font->openFile("font.ttf", 48.0f);
+
+Text::DistanceFieldGlyphCacheArrayGL cache{{512, 512, 4}, {128, 128}, 12};
+if(!font->fillGlyphCache(cache, "abcdefghijklmnopqrstuvwxyz"
+                                "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+                                "0123456789?!:;,. "))
+    Fatal{} << "Glyph cache too small to fit all characters";
+/* [DistanceFieldGlyphCacheArrayGL-usage] */
+
+/* [DistanceFieldGlyphCacheArrayGL-usage-draw] */
+Text::RendererGL renderer{cache};
+DOXYGEN_ELLIPSIS()
+
+Shaders::DistanceFieldVectorGL2D shader{
+    Shaders::DistanceFieldVectorGL2D::Configuration{}
+        .setFlags(Shaders::DistanceFieldVectorGL2D::Flag::TextureArrays)};
+shader
+    DOXYGEN_ELLIPSIS()
+    .bindVectorTexture(cache.texture())
+    .draw(renderer.mesh());
+/* [DistanceFieldGlyphCacheArrayGL-usage-draw] */
+}
+#endif
+
+{
+/* [Renderer-usage-construct] */
+Text::GlyphCacheGL cache{PixelFormat::R8Unorm, {256, 256}};
+DOXYGEN_ELLIPSIS()
+
+Text::RendererGL renderer{cache};
+/* [Renderer-usage-construct] */
+
+/* [Renderer-usage-draw] */
+GL::Renderer::enable(GL::Renderer::Feature::Blending);
+GL::Renderer::setBlendFunction(
+    GL::Renderer::BlendFunction::One,
+    GL::Renderer::BlendFunction::OneMinusSourceAlpha);
+
+Shaders::VectorGL2D shader;
+shader
+    .setTransformationProjectionMatrix(Matrix3::projection(Vector2{windowSize()}))
+    .bindVectorTexture(cache.texture())
+    .draw(renderer.mesh());
+/* [Renderer-usage-draw] */
+}
+
+{
+Text::GlyphCacheGL cache{PixelFormat::R8Unorm, {256, 256}};
+Text::RendererGL renderer{cache};
+/* [Renderer-usage-draw-3d] */
+Matrix4 projection = DOXYGEN_ELLIPSIS({});
+Matrix4 transformation = DOXYGEN_ELLIPSIS({});
+
+Shaders::VectorGL3D shader;
+shader
+    .setTransformationProjectionMatrix(projection*transformation)
+    .bindVectorTexture(cache.texture())
+    .draw(renderer.mesh());
+/* [Renderer-usage-draw-3d] */
+}
+
+{
+Text::GlyphCacheGL cache{PixelFormat::R8Unorm, {256, 256}};
+Text::RendererGL renderer{cache};
+Matrix4 projection, transformation;
+/* [Renderer-usage-draw-3d-screen-space] */
+Shaders::VectorGL2D shader;
+shader
+    .setTransformationProjectionMatrix(
+        Matrix3::projection(Vector2{windowSize()})*
+        Matrix3::translation((projection*transformation).transformPoint({}).xy()))
+    .bindVectorTexture(cache.texture())
+    .draw(renderer.mesh());
+/* [Renderer-usage-draw-3d-screen-space] */
+}
+
+{
+
+PluginManager::Manager<Text::AbstractFont> manager;
+Containers::Pointer<Text::AbstractFont> font = manager.loadAndInstantiate("");
+Text::GlyphCacheGL cache{PixelFormat::R8Unorm, {256, 256}};
+Text::RendererGL renderer{cache};
+Containers::Pointer<Text::AbstractShaper> shaper = font->createShaper();
+Shaders::VectorGL2D shader;
+/* [Renderer-usage-blocks-draw] */
+Range1Dui helloRuns = renderer
+    DOXYGEN_ELLIPSIS()
+    .render(*shaper, shaper->font().size(), "Hello,").second();
+Range1Dui helloGlyphs = renderer.glyphsForRuns(helloRuns);
+
+Range1Dui worldRuns = renderer
+    DOXYGEN_ELLIPSIS()
+    .render(*shaper, shaper->font().size(), "world!").second();
+Range1Dui worldGlyphs = renderer.glyphsForRuns(worldRuns);
+
+shader
+    .setTransformationProjectionMatrix(Matrix3::projection(Vector2{windowSize()}))
+    .bindVectorTexture(cache.texture())
+    .setColor(0x3bd267_rgbf)
+    .draw(GL::MeshView{renderer.mesh()}
+        .setIndexOffset(helloGlyphs.min()*6)
+        .setCount(helloGlyphs.size()*6))
+    .setColor(0x2f83cc_rgbf)
+    .draw(GL::MeshView{renderer.mesh()}
+        .setIndexOffset(worldGlyphs.min()*6)
+        .setCount(worldGlyphs.size()*6));
+/* [Renderer-usage-blocks-draw] */
+}
+
+#ifdef MAGNUM_BUILD_DEPRECATED
 {
 /* -Wnonnull in GCC 11+  "helpfully" says "this is null" if I don't initialize
    the font pointer. I don't care, I just want you to check compilation errors,
    not more! */
 PluginManager::Manager<Text::AbstractFont> manager;
-/* [Renderer-usage1] */
+CORRADE_IGNORE_DEPRECATED_PUSH
+/* [Renderer2D-usage1] */
 /* Font instance, received from a plugin manager */
 Containers::Pointer<Text::AbstractFont> font = DOXYGEN_ELLIPSIS(manager.loadAndInstantiate(""));
 
@@ -116,7 +281,7 @@ Containers::Pointer<Text::AbstractFont> font = DOXYGEN_ELLIPSIS(manager.loadAndI
 font->openFile("font.ttf", 12.0f);
 
 /* Populate a glyph cache */
-Text::GlyphCache cache{Vector2i{128}};
+Text::GlyphCacheGL cache{PixelFormat::R8Unorm, Vector2i{128}};
 font->fillGlyphCache(cache, "abcdefghijklmnopqrstuvwxyz"
                             "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
                             "0123456789?!:;,. ");
@@ -140,9 +305,11 @@ shader
     .setColor(0xffffff_rgbf)
     .bindVectorTexture(cache.texture())
     .draw(mesh);
-/* [Renderer-usage1] */
+/* [Renderer2D-usage1] */
+CORRADE_IGNORE_DEPRECATED_POP
 
-/* [Renderer-usage2] */
+CORRADE_IGNORE_DEPRECATED_PUSH
+/* [Renderer2D-usage2] */
 /* Initialize the renderer and reserve memory for enough glyphs */
 Text::Renderer2D renderer{*font, cache, 12.0f, Text::Alignment::LineCenter};
 renderer.reserve(32, GL::BufferUsage::DynamicDraw, GL::BufferUsage::StaticDraw);
@@ -155,19 +322,8 @@ shader.setTransformationProjectionMatrix(projectionMatrix)
     .setColor(0xffffff_rgbf)
     .bindVectorTexture(cache.texture())
     .draw(renderer.mesh());
-/* [Renderer-usage2] */
+/* [Renderer2D-usage2] */
+CORRADE_IGNORE_DEPRECATED_POP
 }
-
-{
-/* [Renderer-dpi-interface-size] */
-Vector2 interfaceSize = Vector2{windowSize()}/dpiScaling();
-/* [Renderer-dpi-interface-size] */
-/* [Renderer-dpi-size-multiplier] */
-Float sizeMultiplier =
-    (Vector2{framebufferSize()}*dpiScaling()/Vector2{windowSize()}).max();
-/* [Renderer-dpi-size-multiplier] */
-static_cast<void>(interfaceSize);
-static_cast<void>(sizeMultiplier);
-}
-
+#endif
 }

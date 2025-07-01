@@ -2,7 +2,8 @@
     This file is part of Magnum.
 
     Copyright © 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019,
-                2020, 2021, 2022, 2023 Vladimír Vondruš <mosra@centrum.cz>
+                2020, 2021, 2022, 2023, 2024, 2025
+              Vladimír Vondruš <mosra@centrum.cz>
 
     Permission is hereby granted, free of charge, to any person obtaining a
     copy of this software and associated documentation files (the "Software"),
@@ -23,6 +24,7 @@
     DEALINGS IN THE SOFTWARE.
 */
 
+#include <Corrade/Containers/Reference.h>
 #include <Corrade/TestSuite/Tester.h>
 
 #include "Magnum/Audio/Buffer.h"
@@ -36,6 +38,8 @@ struct SourceALTest: TestSuite::Tester {
     explicit SourceALTest();
 
     void construct();
+    void constructCopy();
+    void constructMove();
 
     void position();
     void direction();
@@ -55,9 +59,11 @@ struct SourceALTest: TestSuite::Tester {
 
 SourceALTest::SourceALTest():
     TestSuite::Tester{TestSuite::Tester::TesterConfiguration{}.setSkippedArgumentPrefixes({"magnum"})},
-    _context{arguments().first, arguments().second}
+    _context{arguments().first(), arguments().second()}
 {
     addTests({&SourceALTest::construct,
+              &SourceALTest::constructCopy,
+              &SourceALTest::constructMove,
 
               &SourceALTest::position,
               &SourceALTest::direction,
@@ -76,6 +82,31 @@ SourceALTest::SourceALTest():
 void SourceALTest::construct() {
     Source source;
     CORRADE_VERIFY(source.id() != 0);
+}
+
+void SourceALTest::constructCopy() {
+    CORRADE_VERIFY(!std::is_copy_constructible<Source>{});
+    CORRADE_VERIFY(!std::is_copy_assignable<Source>{});
+}
+
+void SourceALTest::constructMove() {
+    Source a;
+    const ALuint id = a.id();
+    CORRADE_VERIFY(a.id() != 0);
+
+    Source b{Utility::move(a)};
+    CORRADE_COMPARE(a.id(), 0);
+    CORRADE_COMPARE(b.id(), id);
+
+    Source c;
+    const ALuint cId = c.id();
+    c = Utility::move(b);
+    CORRADE_VERIFY(cId != 0);
+    CORRADE_COMPARE(b.id(), cId);
+    CORRADE_COMPARE(c.id(), id);
+
+    CORRADE_VERIFY(std::is_nothrow_move_constructible<Source>::value);
+    CORRADE_VERIFY(std::is_nothrow_move_assignable<Source>::value);
 }
 
 void SourceALTest::position() {

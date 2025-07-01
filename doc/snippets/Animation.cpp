@@ -2,7 +2,8 @@
     This file is part of Magnum.
 
     Copyright © 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019,
-                2020, 2021, 2022, 2023 Vladimír Vondruš <mosra@centrum.cz>
+                2020, 2021, 2022, 2023, 2024, 2025
+              Vladimír Vondruš <mosra@centrum.cz>
 
     Permission is hereby granted, free of charge, to any person obtaining a
     copy of this software and associated documentation files (the "Software"),
@@ -336,12 +337,12 @@ const Keyframe data[]{
 };
 
 Animation::TrackView<const Float, const Vector2> positions{
-    {data, &data[0].time, Containers::arraySize(data), sizeof(Keyframe)},
-    {data, &data[0].position, Containers::arraySize(data), sizeof(Keyframe)},
+    Containers::stridedArrayView(data).slice(&Keyframe::time),
+    Containers::stridedArrayView(data).slice(&Keyframe::position),
     Math::lerp};
 Animation::TrackView<const Float, const Deg> rotations{
-    {data, &data[0].time, Containers::arraySize(data), sizeof(Keyframe)},
-    {data, &data[0].rotation, Containers::arraySize(data), sizeof(Keyframe)},
+    Containers::stridedArrayView(data).slice(&Keyframe::time),
+    Containers::stridedArrayView(data).slice(&Keyframe::rotation),
     Math::lerp};
 
 Float time = 2.2f;

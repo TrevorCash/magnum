@@ -4,7 +4,8 @@
     This file is part of Magnum.
 
     Copyright © 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019,
-                2020, 2021, 2022, 2023 Vladimír Vondruš <mosra@centrum.cz>
+                2020, 2021, 2022, 2023, 2024, 2025
+              Vladimír Vondruš <mosra@centrum.cz>
 
     Permission is hereby granted, free of charge, to any person obtaining a
     copy of this software and associated documentation files (the "Software"),
@@ -83,19 +84,18 @@ Supported formats:
     @ref BasisImporter is tried as a fallback.
 -   Multiple-image Network Graphics (`*.mng`), loaded with any plugin that
     provides `MngImporter`
--   Portable Bitmap (`*.pbm`), loaded with any plugin that provides `PbmImporter`
+-   Portable Bitmap, Graymap, Pixmap, Anymap (`*.pbm`, `*.pgm`, `*.ppm`,
+    `*.pnm`), loaded with any plugin that provides `PbmImporter`,
+    `PgmImporter`, `PpmImporter` or `PnmImporter`, respectively
 -   ZSoft PCX (`*.pcx`), loaded with any plugin that provides `PcxImporter`
--   Portable Graymap (`*.pgm`), loaded with any plugin that provides
-    `PgmImporter`
 -   Softimage PIC (`*.pic`), loaded with any plugin that provides `PicImporter`
--   Portable Anymap (`*.pnm`), loaded with any plugin that provides
-    `PnmImporter`
 -   Portable Network Graphics (`*.png` or data with corresponding signature),
     loaded with @ref PngImporter or any other plugin that provides it
--   Portable Pixmap (`*.ppm`), loaded with any plugin that provides `PpmImporter`
 -   Adobe Photoshop (`*.psd`), loaded with any plugin that provides `PsdImporter`
 -   Silicon Graphics (`*.sgi`, `*.bw`, `*.rgb`, `*.rgba`), loaded with any
     plugin that provides `SgiImporter`
+-   Scalable Vector Graphics (`*.svg`, `*.svgz`), loaded with any plugin that
+    provides `SvgImporter`
 -   Tagged Image File Format (`*.tif`, `*.tiff` or data with corresponding
     signature), loaded with any plugin that provides `TiffImporter`
 -   Truevision TGA (`*.tga`, `*.vda`, `*.icb`, `*.vst` or data with
@@ -157,10 +157,11 @@ propagated to the concrete implementation. A warning is emitted in case an
 option set is not present in the default configuration of the target plugin.
 
 Calls to the @ref image1DCount() / @ref image2DCount() / @ref image3DCount(),
-@ref image1DLevelCount() / @ref image2DLevelCount() / @ref image3DLevelCount()
-and @ref image1D() / @ref image2D() / @ref image3D() functions are then proxied
-to the concrete implementation. The @ref close() function closes and discards
-the internally instantiated plugin; @ref isOpened() works as usual.
+@ref image1DLevelCount() / @ref image2DLevelCount() / @ref image3DLevelCount(),
+@ref image1D() / @ref image2D() / @ref image3D() and @ref importerState()
+functions are then proxied to the concrete implementation. The @ref close()
+function closes and discards the internally instantiated plugin;
+@ref isOpened() works as usual.
 
 Besides delegating the flags, the @ref AnyImageImporter itself recognizes
 @ref ImporterFlag::Verbose, printing info about the concrete plugin being used
@@ -212,6 +213,8 @@ class MAGNUM_ANYIMAGEIMPORTER_EXPORT AnyImageImporter: public AbstractImporter {
         MAGNUM_ANYIMAGEIMPORTER_LOCAL UnsignedInt doImage3DCount() const override;
         MAGNUM_ANYIMAGEIMPORTER_LOCAL UnsignedInt doImage3DLevelCount(UnsignedInt id) override;
         MAGNUM_ANYIMAGEIMPORTER_LOCAL Containers::Optional<ImageData3D> doImage3D(UnsignedInt id, UnsignedInt level) override;
+
+        MAGNUM_ANYIMAGEIMPORTER_LOCAL const void* doImporterState() const override;
 
         Containers::Pointer<AbstractImporter> _in;
 };
