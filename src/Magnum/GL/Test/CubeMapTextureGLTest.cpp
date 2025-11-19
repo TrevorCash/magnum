@@ -63,6 +63,7 @@ struct CubeMapTextureGLTest: OpenGLTester {
     void construct();
     void constructMove();
     void wrap();
+    void wrapCreateIfNotAlready();
 
     #ifndef MAGNUM_TARGET_WEBGL
     void label();
@@ -114,13 +115,6 @@ struct CubeMapTextureGLTest: OpenGLTester {
     #ifndef MAGNUM_TARGET_GLES2
     void subImageBuffer();
     #endif
-    #ifndef MAGNUM_TARGET_GLES
-    void subImageQuery();
-    void subImageQueryView();
-    /* unlike all others, subImage() simply calls into AbstractTexture, so
-       all assertions are already tested in AbstractTextureGLTest */
-    void subImageQueryBuffer();
-    #endif
 
     void compressedImage();
     #ifndef MAGNUM_TARGET_GLES2
@@ -130,24 +124,11 @@ struct CubeMapTextureGLTest: OpenGLTester {
     void compressedImageQueryView();
     void compressedImageQueryViewNullptr();
     void compressedImageQueryViewBadSize();
-    void compressedImageQueryViewBadDataSize();
     void compressedImageQueryViewBadFormat();
-    #endif
-    #if !(defined(MAGNUM_TARGET_GLES2) && defined(MAGNUM_TARGET_WEBGL))
-    void immutableCompressedImage();
     #endif
     void compressedSubImage();
     #ifndef MAGNUM_TARGET_GLES2
     void compressedSubImageBuffer();
-    #endif
-    #ifndef MAGNUM_TARGET_GLES
-    void compressedSubImageQuery();
-    void compressedSubImageQueryView();
-    void compressedSubImageQueryViewNullptr();
-    void compressedSubImageQueryViewBadSize();
-    void compressedSubImageQueryViewBadDataSize();
-    void compressedSubImageQueryViewBadFormat();
-    void compressedSubImageQueryBuffer();
     #endif
 
     void image3D();
@@ -158,6 +139,11 @@ struct CubeMapTextureGLTest: OpenGLTester {
     void image3DQueryView();
     void image3DQueryViewNullptr();
     void image3DQueryViewBadSize();
+    void subImage3DQuery();
+    void subImage3DQueryView();
+    /* unlike all others, subImage() simply calls into AbstractTexture, so
+       all assertions are already tested in AbstractTextureGLTest */
+    void subImage3DQueryBuffer();
     #endif
 
     #ifndef MAGNUM_TARGET_GLES
@@ -168,8 +154,13 @@ struct CubeMapTextureGLTest: OpenGLTester {
     void compressedImage3DQueryView();
     void compressedImage3DQueryViewNullptr();
     void compressedImage3DQueryViewBadSize();
-    void compressedImage3DQueryViewBadDataSize();
     void compressedImage3DQueryViewBadFormat();
+    void compressedSubImage3DQuery();
+    void compressedSubImage3DQueryView();
+    void compressedSubImage3DQueryViewNullptr();
+    void compressedSubImage3DQueryViewBadSize();
+    void compressedSubImage3DQueryViewBadFormat();
+    void compressedSubImage3DQueryBuffer();
     #endif
 
     void generateMipmap();
@@ -221,26 +212,54 @@ constexpr UnsignedByte CompressedData[]{
 const struct {
     const char* name;
     Containers::ArrayView<const UnsignedByte> data;
-    #ifndef MAGNUM_TARGET_GLES
     CompressedPixelStorage storage;
-    #endif
     Containers::ArrayView<const UnsignedByte> dataSparse;
     std::size_t offset;
 } CompressedPixelStorageData[]{
     {"default pixel storage",
         Containers::arrayView(CompressedData).exceptPrefix(16),
-        #ifndef MAGNUM_TARGET_GLES
         {},
-        #endif
         Containers::arrayView(CompressedData).exceptPrefix(16), 0},
     #ifndef MAGNUM_TARGET_GLES
     {"skip Y",
         Containers::arrayView(CompressedData).exceptPrefix(16),
         CompressedPixelStorage{}
-            .setCompressedBlockSize({4, 4, 1})
-            .setCompressedBlockDataSize(16)
             .setSkip({0, 4, 0}),
         Containers::arrayView(CompressedData), 16}
+    #endif
+};
+
+const struct {
+    const char* name;
+    Containers::ArrayView<const UnsignedByte> data;
+    CompressedPixelStorage storage;
+    Containers::ArrayView<const UnsignedByte> dataSparse;
+    std::size_t offset;
+    bool immutable;
+} CompressedSubImageData[]{
+    {"default pixel storage",
+        Containers::arrayView(CompressedData).exceptPrefix(16),
+        {},
+        Containers::arrayView(CompressedData).exceptPrefix(16), 0, false},
+    #ifndef MAGNUM_TARGET_GLES
+    {"skip Y",
+        Containers::arrayView(CompressedData).exceptPrefix(16),
+        CompressedPixelStorage{}
+            .setSkip({0, 4, 0}),
+        Containers::arrayView(CompressedData), 16, false},
+    #endif
+    #ifndef MAGNUM_TARGET_GLES2
+    {"immutable storage, default pixel storage",
+        Containers::arrayView(CompressedData).exceptPrefix(16),
+        {},
+        Containers::arrayView(CompressedData).exceptPrefix(16), 0, true},
+    #ifndef MAGNUM_TARGET_GLES
+    {"immutable storage, skip Y",
+        Containers::arrayView(CompressedData).exceptPrefix(16),
+        CompressedPixelStorage{}
+            .setSkip({0, 4, 0}),
+        Containers::arrayView(CompressedData), 16, true},
+    #endif
     #endif
 };
 
@@ -322,8 +341,6 @@ const struct {
     {"skip Z",
         Containers::arrayView(CompressedFullData).exceptPrefix(16*4),
         CompressedPixelStorage{}
-            .setCompressedBlockSize({4, 4, 1})
-            .setCompressedBlockDataSize(16)
             .setSkip({0, 0, 4}), 16*4}
     #endif
 };
@@ -338,6 +355,7 @@ CubeMapTextureGLTest::CubeMapTextureGLTest() {
         &CubeMapTextureGLTest::construct,
         &CubeMapTextureGLTest::constructMove,
         &CubeMapTextureGLTest::wrap,
+        &CubeMapTextureGLTest::wrapCreateIfNotAlready,
 
         #ifndef MAGNUM_TARGET_WEBGL
         &CubeMapTextureGLTest::label,
@@ -394,6 +412,36 @@ CubeMapTextureGLTest::CubeMapTextureGLTest() {
     #endif
 
     addInstancedTests({
+        &CubeMapTextureGLTest::subImage,
+        #ifndef MAGNUM_TARGET_GLES2
+        &CubeMapTextureGLTest::subImageBuffer,
+        #endif
+        }, Containers::arraySize(PixelStorageData));
+
+    addInstancedTests({
+        &CubeMapTextureGLTest::compressedImage,
+        #ifndef MAGNUM_TARGET_GLES2
+        &CubeMapTextureGLTest::compressedImageBuffer,
+        #endif
+        #ifndef MAGNUM_TARGET_GLES
+        &CubeMapTextureGLTest::compressedImageQueryView,
+        #endif
+        }, Containers::arraySize(CompressedPixelStorageData));
+
+    #ifndef MAGNUM_TARGET_GLES
+    addTests({&CubeMapTextureGLTest::compressedImageQueryViewNullptr,
+              &CubeMapTextureGLTest::compressedImageQueryViewBadSize,
+              &CubeMapTextureGLTest::compressedImageQueryViewBadFormat});
+    #endif
+
+    addInstancedTests({
+        &CubeMapTextureGLTest::compressedSubImage,
+        #ifndef MAGNUM_TARGET_GLES2
+        &CubeMapTextureGLTest::compressedSubImageBuffer,
+        #endif
+        }, Containers::arraySize(CompressedSubImageData));
+
+    addInstancedTests({
         &CubeMapTextureGLTest::image3D,
         #ifndef MAGNUM_TARGET_GLES2
         &CubeMapTextureGLTest::image3DBuffer,
@@ -406,38 +454,12 @@ CubeMapTextureGLTest::CubeMapTextureGLTest() {
     #ifndef MAGNUM_TARGET_GLES
     addTests({&CubeMapTextureGLTest::image3DQueryViewNullptr,
               &CubeMapTextureGLTest::image3DQueryViewBadSize});
-    #endif
 
     addInstancedTests({
-        &CubeMapTextureGLTest::subImage,
-        #ifndef MAGNUM_TARGET_GLES2
-        &CubeMapTextureGLTest::subImageBuffer,
-        #endif
-        #ifndef MAGNUM_TARGET_GLES
-        &CubeMapTextureGLTest::subImageQuery,
-        &CubeMapTextureGLTest::subImageQueryView,
-        &CubeMapTextureGLTest::subImageQueryBuffer
-        #endif
+        &CubeMapTextureGLTest::subImage3DQuery,
+        &CubeMapTextureGLTest::subImage3DQueryView,
+        &CubeMapTextureGLTest::subImage3DQueryBuffer
         }, Containers::arraySize(PixelStorageData));
-
-    addInstancedTests({
-        &CubeMapTextureGLTest::compressedImage,
-        #ifndef MAGNUM_TARGET_GLES2
-        &CubeMapTextureGLTest::compressedImageBuffer,
-        #endif
-        #ifndef MAGNUM_TARGET_GLES
-        &CubeMapTextureGLTest::compressedImageQueryView,
-        #endif
-        #if !(defined(MAGNUM_TARGET_GLES2) && defined(MAGNUM_TARGET_WEBGL))
-        &CubeMapTextureGLTest::immutableCompressedImage,
-        #endif
-        }, Containers::arraySize(CompressedPixelStorageData));
-
-    #ifndef MAGNUM_TARGET_GLES
-    addTests({&CubeMapTextureGLTest::compressedImageQueryViewNullptr,
-              &CubeMapTextureGLTest::compressedImageQueryViewBadSize,
-              &CubeMapTextureGLTest::compressedImageQueryViewBadDataSize,
-              &CubeMapTextureGLTest::compressedImageQueryViewBadFormat});
 
     addInstancedTests({
         &CubeMapTextureGLTest::compressedImage3D,
@@ -447,27 +469,17 @@ CubeMapTextureGLTest::CubeMapTextureGLTest() {
 
     addTests({&CubeMapTextureGLTest::compressedImage3DQueryViewNullptr,
               &CubeMapTextureGLTest::compressedImage3DQueryViewBadSize,
-              &CubeMapTextureGLTest::compressedImage3DQueryViewBadDataSize,
               &CubeMapTextureGLTest::compressedImage3DQueryViewBadFormat});
-    #endif
 
     addInstancedTests({
-        &CubeMapTextureGLTest::compressedSubImage,
-        #ifndef MAGNUM_TARGET_GLES2
-        &CubeMapTextureGLTest::compressedSubImageBuffer,
-        #endif
-        #ifndef MAGNUM_TARGET_GLES
-        &CubeMapTextureGLTest::compressedSubImageQuery,
-        &CubeMapTextureGLTest::compressedSubImageQueryView,
-        &CubeMapTextureGLTest::compressedSubImageQueryBuffer
-        #endif
+        &CubeMapTextureGLTest::compressedSubImage3DQuery,
+        &CubeMapTextureGLTest::compressedSubImage3DQueryView,
+        &CubeMapTextureGLTest::compressedSubImage3DQueryBuffer
         }, Containers::arraySize(CompressedPixelStorageData));
 
-    #ifndef MAGNUM_TARGET_GLES
-    addTests({&CubeMapTextureGLTest::compressedSubImageQueryViewNullptr,
-              &CubeMapTextureGLTest::compressedSubImageQueryViewBadSize,
-              &CubeMapTextureGLTest::compressedSubImageQueryViewBadDataSize,
-              &CubeMapTextureGLTest::compressedSubImageQueryViewBadFormat});
+    addTests({&CubeMapTextureGLTest::compressedSubImage3DQueryViewNullptr,
+              &CubeMapTextureGLTest::compressedSubImage3DQueryViewBadSize,
+              &CubeMapTextureGLTest::compressedSubImage3DQueryViewBadFormat});
     #endif
 
     addTests({&CubeMapTextureGLTest::generateMipmap,
@@ -542,6 +554,30 @@ void CubeMapTextureGLTest::wrap() {
     /* ...so we can wrap it again */
     CubeMapTexture::wrap(id);
     glDeleteTextures(1, &id);
+}
+
+void CubeMapTextureGLTest::wrapCreateIfNotAlready() {
+    /* Make an object and ensure it's created */
+    CubeMapTexture texture;
+    texture.bind(0);
+    MAGNUM_VERIFY_NO_GL_ERROR();
+    CORRADE_COMPARE(texture.flags(), ObjectFlag::Created|ObjectFlag::DeleteOnDestruction);
+
+    /* Wrap into another object without ObjectFlag::Created being set, which is
+       a common usage pattern to make non-owning references. Then calling an
+       API that internally does createIfNotAlready() shouldn't assert just
+       because Created isn't set but the object is bound, instead it should
+       just mark it as such when it discovers it. */
+    CubeMapTexture wrapped = CubeMapTexture::wrap(texture.id());
+    CORRADE_COMPARE(wrapped.flags(), ObjectFlags{});
+
+    #ifndef MAGNUM_TARGET_WEBGL
+    wrapped.label();
+    MAGNUM_VERIFY_NO_GL_ERROR();
+    CORRADE_COMPARE(wrapped.flags(), ObjectFlag::Created);
+    #else
+    CORRADE_SKIP("No API that would call createIfNotAlready() on WebGL, can't test.");
+    #endif
 }
 
 #ifndef MAGNUM_TARGET_WEBGL
@@ -1209,88 +1245,6 @@ void CubeMapTextureGLTest::subImageBuffer() {
 }
 #endif
 
-#ifndef MAGNUM_TARGET_GLES
-void CubeMapTextureGLTest::subImageQuery() {
-    auto&& data = PixelStorageData[testCaseInstanceId()];
-    setTestCaseDescription(data.name);
-
-    if(!Context::current().isExtensionSupported<Extensions::ARB::get_texture_sub_image>())
-        CORRADE_SKIP(Extensions::ARB::get_texture_sub_image::string() << "is not supported.");
-
-    CubeMapTexture texture;
-    texture.setStorage(1, TextureFormat::RGBA8, Vector2i{4})
-           .setSubImage(CubeMapCoordinate::PositiveX, 0, {}, ImageView2D{PixelFormat::RGBA, PixelType::UnsignedByte, {4, 4}, SubDataComplete});
-
-    MAGNUM_VERIFY_NO_GL_ERROR();
-
-    Image3D image = texture.subImage(0, Range3Di::fromSize({1, 1, 0}, {2, 2, 1}),
-        {data.storage,
-        PixelFormat::RGBA, PixelType::UnsignedByte});
-
-    MAGNUM_VERIFY_NO_GL_ERROR();
-
-    CORRADE_COMPARE(image.flags(), ImageFlag3D::Array);
-    CORRADE_COMPARE(image.size(), Vector3i(2, 2, 1));
-    CORRADE_COMPARE_AS(Containers::arrayCast<const UnsignedByte>(image.data()).exceptPrefix(data.offset),
-        data.data,
-        TestSuite::Compare::Container);
-}
-
-void CubeMapTextureGLTest::subImageQueryView() {
-    auto&& data = PixelStorageData[testCaseInstanceId()];
-    setTestCaseDescription(data.name);
-
-    if(!Context::current().isExtensionSupported<Extensions::ARB::get_texture_sub_image>())
-        CORRADE_SKIP(Extensions::ARB::get_texture_sub_image::string() << "is not supported.");
-
-    CubeMapTexture texture;
-    texture.setStorage(1, TextureFormat::RGBA8, Vector2i{4})
-           .setSubImage(CubeMapCoordinate::PositiveX, 0, {}, ImageView2D{PixelFormat::RGBA, PixelType::UnsignedByte, {4, 4}, SubDataComplete});
-
-    MAGNUM_VERIFY_NO_GL_ERROR();
-
-    Containers::Array<char> imageData{data.offset + 2*2*4};
-    MutableImageView3D image{data.storage,
-        PixelFormat::RGBA, PixelType::UnsignedByte, {2, 2, 1}, imageData, ImageFlag3D::Array};
-    texture.subImage(0, Range3Di::fromSize({1, 1, 0}, {2, 2, 1}), image);
-
-    MAGNUM_VERIFY_NO_GL_ERROR();
-
-    /* Doesn't matter what flags are set, they stay untouched */
-    CORRADE_COMPARE(image.flags(), ImageFlag3D::Array);
-    CORRADE_COMPARE(image.size(), Vector3i(2, 2, 1));
-    CORRADE_COMPARE_AS(Containers::arrayCast<const UnsignedByte>(image.data()).exceptPrefix(data.offset),
-        data.data,
-        TestSuite::Compare::Container);
-}
-
-void CubeMapTextureGLTest::subImageQueryBuffer() {
-    auto&& data = PixelStorageData[testCaseInstanceId()];
-    setTestCaseDescription(data.name);
-
-    if(!Context::current().isExtensionSupported<Extensions::ARB::get_texture_sub_image>())
-        CORRADE_SKIP(Extensions::ARB::get_texture_sub_image::string() << "is not supported.");
-
-    CubeMapTexture texture;
-    texture.setStorage(1, TextureFormat::RGBA8, Vector2i{4})
-           .setSubImage(CubeMapCoordinate::PositiveX, 0, {}, ImageView2D{PixelFormat::RGBA, PixelType::UnsignedByte, {4, 4}, SubDataComplete});
-
-    MAGNUM_VERIFY_NO_GL_ERROR();
-
-    BufferImage3D image = texture.subImage(0, Range3Di::fromSize({1, 1, 0}, {2, 2, 1}),
-        {data.storage,
-        PixelFormat::RGBA, PixelType::UnsignedByte}, BufferUsage::StaticRead);
-    const auto imageData = image.buffer().data();
-
-    MAGNUM_VERIFY_NO_GL_ERROR();
-
-    CORRADE_COMPARE(image.size(), Vector3i(2, 2, 1));
-    CORRADE_COMPARE_AS(Containers::arrayCast<UnsignedByte>(imageData).exceptPrefix(data.offset),
-        data.data,
-        TestSuite::Compare::Container);
-}
-#endif
-
 void CubeMapTextureGLTest::compressedImage() {
     auto&& data = CompressedPixelStorageData[testCaseInstanceId()];
     setTestCaseDescription(data.name);
@@ -1312,9 +1266,7 @@ void CubeMapTextureGLTest::compressedImage() {
     #endif
 
     const CompressedImageView2D view{
-        #ifndef MAGNUM_TARGET_GLES
         data.storage,
-        #endif
         CompressedPixelFormat::RGBAS3tcDxt3, Vector2i{4},
         data.dataSparse};
 
@@ -1363,9 +1315,7 @@ void CubeMapTextureGLTest::compressedImageBuffer() {
     #endif
 
     CompressedBufferImage2D buffer{
-        #ifndef MAGNUM_TARGET_GLES
         data.storage,
-        #endif
         CompressedPixelFormat::RGBAS3tcDxt3, Vector2i{4},
         data.dataSparse,
         BufferUsage::StaticDraw};
@@ -1470,26 +1420,6 @@ void CubeMapTextureGLTest::compressedImageQueryViewBadSize() {
     CORRADE_COMPARE(out, "GL::CubeMapTexture::compressedImage(): expected image view size Vector(4, 4) but got Vector(4, 8)\n");
 }
 
-void CubeMapTextureGLTest::compressedImageQueryViewBadDataSize() {
-    CORRADE_SKIP_IF_NO_ASSERT();
-
-    if(!Context::current().isExtensionSupported<Extensions::EXT::texture_compression_s3tc>())
-        CORRADE_SKIP(Extensions::EXT::texture_compression_s3tc::string() << "is not supported.");
-
-    CubeMapTexture texture;
-    texture.setStorage(1, TextureFormat::CompressedRGBAS3tcDxt3, Vector2i{4});
-
-    MAGNUM_VERIFY_NO_GL_ERROR();
-
-    char data[16 - 1];
-    MutableCompressedImageView2D image{CompressedPixelFormat::RGBAS3tcDxt3, Vector2i{4}, data};
-
-    Containers::String out;
-    Error redirectError{&out};
-    texture.compressedImage(CubeMapCoordinate::PositiveX, 0, image);
-    CORRADE_COMPARE(out, "GL::CubeMapTexture::compressedImage(): expected image view data size 16 bytes but got 15\n");
-}
-
 void CubeMapTextureGLTest::compressedImageQueryViewBadFormat() {
     CORRADE_SKIP_IF_NO_ASSERT();
 
@@ -1508,72 +1438,6 @@ void CubeMapTextureGLTest::compressedImageQueryViewBadFormat() {
     Error redirectError{&out};
     texture.compressedImage(CubeMapCoordinate::PositiveX, 0, image);
     CORRADE_COMPARE(out, "GL::CubeMapTexture::compressedImage(): expected image view format GL::CompressedPixelFormat::RGBAS3tcDxt3 but got GL::CompressedPixelFormat::RGBAS3tcDxt1\n");
-}
-#endif
-
-#if !(defined(MAGNUM_TARGET_GLES2) && defined(MAGNUM_TARGET_WEBGL))
-void CubeMapTextureGLTest::immutableCompressedImage() {
-    auto&& data = CompressedPixelStorageData[testCaseInstanceId()];
-    setTestCaseDescription(data.name);
-
-    #ifndef MAGNUM_TARGET_GLES
-    if(!Context::current().isExtensionSupported<Extensions::ARB::texture_storage>())
-        CORRADE_SKIP(Extensions::ARB::texture_storage::string() << "is not supported.");
-    #elif defined(MAGNUM_TARGET_GLES2)
-    if(!Context::current().isExtensionSupported<Extensions::EXT::texture_storage>())
-        CORRADE_SKIP(Extensions::EXT::texture_storage::string() << "is not supported.");
-    #endif
-    #ifndef MAGNUM_TARGET_GLES
-    if(!Context::current().isExtensionSupported<Extensions::EXT::texture_compression_s3tc>())
-        CORRADE_SKIP(Extensions::EXT::texture_compression_s3tc::string() << "is not supported.");
-    #elif defined(MAGNUM_TARGET_WEBGL)
-    if(!Context::current().isExtensionSupported<Extensions::WEBGL::compressed_texture_s3tc>())
-        CORRADE_SKIP(Extensions::WEBGL::compressed_texture_s3tc::string() << "is not supported.");
-    #else
-    if(!Context::current().isExtensionSupported<Extensions::ANGLE::texture_compression_dxt3>())
-        CORRADE_SKIP(Extensions::ANGLE::texture_compression_dxt3::string() << "is not supported.");
-    #endif
-
-    #ifndef MAGNUM_TARGET_GLES
-    if(data.storage != CompressedPixelStorage{} && !Context::current().isExtensionSupported<Extensions::ARB::compressed_texture_pixel_storage>())
-        CORRADE_SKIP(Extensions::ARB::compressed_texture_pixel_storage::string() << "is not supported.");
-    #endif
-
-    /* Testing that GL_TEXTURE_COMPRESSED_IMAGE_SIZE is consistent and returns
-       the same value regardless whether the texture is immutable or not. (Not
-       the case, at least on NVidia 358.16, compare with compressedImage() test
-       case that just calls setImage() six times instead of setStorage() and
-       gets value that's six times smaller. I couldn't find anything in the
-       specs so I suspect it's a bug). */
-
-    const CompressedImageView2D view{
-        #ifndef MAGNUM_TARGET_GLES
-        data.storage,
-        #endif
-        CompressedPixelFormat::RGBAS3tcDxt3, Vector2i{4},
-        data.dataSparse};
-
-    CubeMapTexture texture;
-    texture.setStorage(1, TextureFormat::CompressedRGBAS3tcDxt3, Vector2i{4})
-           .setCompressedSubImage(CubeMapCoordinate::PositiveX, 0, {}, view)
-           .setCompressedSubImage(CubeMapCoordinate::NegativeX, 0, {}, view)
-           .setCompressedSubImage(CubeMapCoordinate::PositiveY, 0, {}, view)
-           .setCompressedSubImage(CubeMapCoordinate::NegativeY, 0, {}, view)
-           .setCompressedSubImage(CubeMapCoordinate::PositiveZ, 0, {}, view)
-           .setCompressedSubImage(CubeMapCoordinate::NegativeZ, 0, {}, view);
-
-    MAGNUM_VERIFY_NO_GL_ERROR();
-
-    #ifndef MAGNUM_TARGET_GLES
-    CompressedImage2D image = texture.compressedImage(CubeMapCoordinate::NegativeY, 0, {data.storage});
-
-    MAGNUM_VERIFY_NO_GL_ERROR();
-
-    CORRADE_COMPARE(image.size(), Vector2i{4});
-    CORRADE_COMPARE_AS(Containers::arrayCast<UnsignedByte>(image.data()).exceptPrefix(data.offset),
-        data.data,
-        TestSuite::Compare::Container);
-    #endif
 }
 #endif
 
@@ -1607,7 +1471,7 @@ constexpr UnsignedByte CompressedSubDataComplete[]{
 #endif
 
 void CubeMapTextureGLTest::compressedSubImage() {
-    auto&& data = CompressedPixelStorageData[testCaseInstanceId()];
+    auto&& data = CompressedSubImageData[testCaseInstanceId()];
     setTestCaseDescription(data.name);
 
     #ifndef MAGNUM_TARGET_GLES
@@ -1627,22 +1491,39 @@ void CubeMapTextureGLTest::compressedSubImage() {
     #endif
 
     CubeMapTexture texture;
-    texture.setCompressedImage(CubeMapCoordinate::PositiveX, 0,
-        CompressedImageView2D{CompressedPixelFormat::RGBAS3tcDxt3, Vector2i{12}, CompressedZero});
-    texture.setCompressedImage(CubeMapCoordinate::NegativeX, 0,
-        CompressedImageView2D{CompressedPixelFormat::RGBAS3tcDxt3, Vector2i{12}, CompressedZero});
-    texture.setCompressedImage(CubeMapCoordinate::PositiveY, 0,
-        CompressedImageView2D{CompressedPixelFormat::RGBAS3tcDxt3, Vector2i{12}, CompressedZero});
-    texture.setCompressedImage(CubeMapCoordinate::NegativeY, 0,
-        CompressedImageView2D{CompressedPixelFormat::RGBAS3tcDxt3, Vector2i{12}, CompressedZero});
-    texture.setCompressedImage(CubeMapCoordinate::PositiveZ, 0,
-        CompressedImageView2D{CompressedPixelFormat::RGBAS3tcDxt3, Vector2i{12}, CompressedZero});
-    texture.setCompressedImage(CubeMapCoordinate::NegativeZ, 0,
-        CompressedImageView2D{CompressedPixelFormat::RGBAS3tcDxt3, Vector2i{12}, CompressedZero});
+    #ifndef MAGNUM_TARGET_GLES2
+    if(data.immutable) {
+        texture.setStorage(1, TextureFormat::CompressedRGBAS3tcDxt3, Vector2i{12});
+        texture.setCompressedSubImage(CubeMapCoordinate::PositiveX, 0, {},
+            CompressedImageView2D{CompressedPixelFormat::RGBAS3tcDxt3, Vector2i{12}, CompressedZero});
+        texture.setCompressedSubImage(CubeMapCoordinate::NegativeX, 0, {},
+            CompressedImageView2D{CompressedPixelFormat::RGBAS3tcDxt3, Vector2i{12}, CompressedZero});
+        texture.setCompressedSubImage(CubeMapCoordinate::PositiveY, 0, {},
+            CompressedImageView2D{CompressedPixelFormat::RGBAS3tcDxt3, Vector2i{12}, CompressedZero});
+        texture.setCompressedSubImage(CubeMapCoordinate::NegativeY, 0, {},
+            CompressedImageView2D{CompressedPixelFormat::RGBAS3tcDxt3, Vector2i{12}, CompressedZero});
+        texture.setCompressedSubImage(CubeMapCoordinate::PositiveZ, 0, {},
+            CompressedImageView2D{CompressedPixelFormat::RGBAS3tcDxt3, Vector2i{12}, CompressedZero});
+        texture.setCompressedSubImage(CubeMapCoordinate::NegativeZ, 0, {},
+            CompressedImageView2D{CompressedPixelFormat::RGBAS3tcDxt3, Vector2i{12}, CompressedZero});
+    } else
+    #endif
+    {
+        texture.setCompressedImage(CubeMapCoordinate::PositiveX, 0,
+            CompressedImageView2D{CompressedPixelFormat::RGBAS3tcDxt3, Vector2i{12}, CompressedZero});
+        texture.setCompressedImage(CubeMapCoordinate::NegativeX, 0,
+            CompressedImageView2D{CompressedPixelFormat::RGBAS3tcDxt3, Vector2i{12}, CompressedZero});
+        texture.setCompressedImage(CubeMapCoordinate::PositiveY, 0,
+            CompressedImageView2D{CompressedPixelFormat::RGBAS3tcDxt3, Vector2i{12}, CompressedZero});
+        texture.setCompressedImage(CubeMapCoordinate::NegativeY, 0,
+            CompressedImageView2D{CompressedPixelFormat::RGBAS3tcDxt3, Vector2i{12}, CompressedZero});
+        texture.setCompressedImage(CubeMapCoordinate::PositiveZ, 0,
+            CompressedImageView2D{CompressedPixelFormat::RGBAS3tcDxt3, Vector2i{12}, CompressedZero});
+        texture.setCompressedImage(CubeMapCoordinate::NegativeZ, 0,
+            CompressedImageView2D{CompressedPixelFormat::RGBAS3tcDxt3, Vector2i{12}, CompressedZero});
+    }
     texture.setCompressedSubImage(CubeMapCoordinate::PositiveX, 0, Vector2i{4}, CompressedImageView2D{
-        #ifndef MAGNUM_TARGET_GLES
         data.storage,
-        #endif
         CompressedPixelFormat::RGBAS3tcDxt3, Vector2i{4},
         data.dataSparse});
 
@@ -1654,21 +1535,21 @@ void CubeMapTextureGLTest::compressedSubImage() {
     MAGNUM_VERIFY_NO_GL_ERROR();
 
     CORRADE_COMPARE(image.size(), Vector2i{12});
-
-    {
-        CORRADE_EXPECT_FAIL_IF(data.storage != CompressedPixelStorage{} && Context::current().isExtensionSupported<Extensions::ARB::direct_state_access>() && (Context::current().detectedDriver() & Context::DetectedDriver::NVidia),
-            "Non-default compressed pixel storage for cube map textures behaves weirdly on NVidia for client-memory images when using ARB_direct_state_access");
-
-        CORRADE_COMPARE_AS(Containers::arrayCast<UnsignedByte>(image.data()),
-            Containers::arrayView(CompressedSubDataComplete),
-            TestSuite::Compare::Container);
-    }
+    /* This fails if the "nv-cubemap-broken-dsa-compressed-subimage-upload" is
+       disabled, but only if pixel storage is non-default and setStorage()
+       isn't used. Thus, the "skip Y" case will fail, and "default pixel
+       storage" case will fail if run after any other test that sets pixel
+       storage compressed block properties. Running it as a first test
+       works. */
+    CORRADE_COMPARE_AS(Containers::arrayCast<UnsignedByte>(image.data()),
+        Containers::arrayView(CompressedSubDataComplete),
+        TestSuite::Compare::Container);
     #endif
 }
 
 #ifndef MAGNUM_TARGET_GLES2
 void CubeMapTextureGLTest::compressedSubImageBuffer() {
-    auto&& data = CompressedPixelStorageData[testCaseInstanceId()];
+    auto&& data = CompressedSubImageData[testCaseInstanceId()];
     setTestCaseDescription(data.name);
 
     #ifndef MAGNUM_TARGET_GLES
@@ -1688,22 +1569,36 @@ void CubeMapTextureGLTest::compressedSubImageBuffer() {
     #endif
 
     CubeMapTexture texture;
-    texture.setCompressedImage(CubeMapCoordinate::PositiveX, 0,
-        CompressedImageView2D{CompressedPixelFormat::RGBAS3tcDxt3, Vector2i{12}, CompressedZero});
-    texture.setCompressedImage(CubeMapCoordinate::NegativeX, 0,
-        CompressedImageView2D{CompressedPixelFormat::RGBAS3tcDxt3, Vector2i{12}, CompressedZero});
-    texture.setCompressedImage(CubeMapCoordinate::PositiveY, 0,
-        CompressedImageView2D{CompressedPixelFormat::RGBAS3tcDxt3, Vector2i{12}, CompressedZero});
-    texture.setCompressedImage(CubeMapCoordinate::NegativeY, 0,
-        CompressedImageView2D{CompressedPixelFormat::RGBAS3tcDxt3, Vector2i{12}, CompressedZero});
-    texture.setCompressedImage(CubeMapCoordinate::PositiveZ, 0,
-        CompressedImageView2D{CompressedPixelFormat::RGBAS3tcDxt3, Vector2i{12}, CompressedZero});
-    texture.setCompressedImage(CubeMapCoordinate::NegativeZ, 0,
-        CompressedImageView2D{CompressedPixelFormat::RGBAS3tcDxt3, Vector2i{12}, CompressedZero});
+    if(data.immutable) {
+        texture.setStorage(1, TextureFormat::CompressedRGBAS3tcDxt3, Vector2i{12});
+        texture.setCompressedSubImage(CubeMapCoordinate::PositiveX, 0, {},
+            CompressedImageView2D{CompressedPixelFormat::RGBAS3tcDxt3, Vector2i{12}, CompressedZero});
+        texture.setCompressedSubImage(CubeMapCoordinate::NegativeX, 0, {},
+            CompressedImageView2D{CompressedPixelFormat::RGBAS3tcDxt3, Vector2i{12}, CompressedZero});
+        texture.setCompressedSubImage(CubeMapCoordinate::PositiveY, 0, {},
+            CompressedImageView2D{CompressedPixelFormat::RGBAS3tcDxt3, Vector2i{12}, CompressedZero});
+        texture.setCompressedSubImage(CubeMapCoordinate::NegativeY, 0, {},
+            CompressedImageView2D{CompressedPixelFormat::RGBAS3tcDxt3, Vector2i{12}, CompressedZero});
+        texture.setCompressedSubImage(CubeMapCoordinate::PositiveZ, 0, {},
+            CompressedImageView2D{CompressedPixelFormat::RGBAS3tcDxt3, Vector2i{12}, CompressedZero});
+        texture.setCompressedSubImage(CubeMapCoordinate::NegativeZ, 0, {},
+            CompressedImageView2D{CompressedPixelFormat::RGBAS3tcDxt3, Vector2i{12}, CompressedZero});
+    } else {
+        texture.setCompressedImage(CubeMapCoordinate::PositiveX, 0,
+            CompressedImageView2D{CompressedPixelFormat::RGBAS3tcDxt3, Vector2i{12}, CompressedZero});
+        texture.setCompressedImage(CubeMapCoordinate::NegativeX, 0,
+            CompressedImageView2D{CompressedPixelFormat::RGBAS3tcDxt3, Vector2i{12}, CompressedZero});
+        texture.setCompressedImage(CubeMapCoordinate::PositiveY, 0,
+            CompressedImageView2D{CompressedPixelFormat::RGBAS3tcDxt3, Vector2i{12}, CompressedZero});
+        texture.setCompressedImage(CubeMapCoordinate::NegativeY, 0,
+            CompressedImageView2D{CompressedPixelFormat::RGBAS3tcDxt3, Vector2i{12}, CompressedZero});
+        texture.setCompressedImage(CubeMapCoordinate::PositiveZ, 0,
+            CompressedImageView2D{CompressedPixelFormat::RGBAS3tcDxt3, Vector2i{12}, CompressedZero});
+        texture.setCompressedImage(CubeMapCoordinate::NegativeZ, 0,
+            CompressedImageView2D{CompressedPixelFormat::RGBAS3tcDxt3, Vector2i{12}, CompressedZero});
+    }
     texture.setCompressedSubImage(CubeMapCoordinate::PositiveX, 0, Vector2i{4}, CompressedBufferImage2D{
-        #ifndef MAGNUM_TARGET_GLES
         data.storage,
-        #endif
         CompressedPixelFormat::RGBAS3tcDxt3, Vector2i{4},
         data.dataSparse,
         BufferUsage::StaticDraw});
@@ -1722,180 +1617,6 @@ void CubeMapTextureGLTest::compressedSubImageBuffer() {
         Containers::arrayView(CompressedSubDataComplete),
         TestSuite::Compare::Container);
     #endif
-}
-#endif
-
-#ifndef MAGNUM_TARGET_GLES
-void CubeMapTextureGLTest::compressedSubImageQuery() {
-    auto&& data = CompressedPixelStorageData[testCaseInstanceId()];
-    setTestCaseDescription(data.name);
-
-    if(!Context::current().isExtensionSupported<Extensions::ARB::get_texture_sub_image>())
-        CORRADE_SKIP(Extensions::ARB::get_texture_sub_image::string() << "is not supported.");
-    if(!Context::current().isExtensionSupported<Extensions::EXT::texture_compression_s3tc>())
-        CORRADE_SKIP(Extensions::EXT::texture_compression_s3tc::string() << "is not supported.");
-    if(data.storage != CompressedPixelStorage{} && !Context::current().isExtensionSupported<Extensions::ARB::compressed_texture_pixel_storage>())
-        CORRADE_SKIP(Extensions::ARB::compressed_texture_pixel_storage::string() << "is not supported.");
-    if(data.storage == CompressedPixelStorage{} && !Context::current().isExtensionSupported<Extensions::ARB::internalformat_query2>())
-        CORRADE_SKIP(Extensions::ARB::internalformat_query2::string() << "is not supported.");
-
-    CubeMapTexture texture;
-    texture.setStorage(1, TextureFormat::CompressedRGBAS3tcDxt3, Vector2i{12})
-        .setCompressedSubImage(CubeMapCoordinate::PositiveX, 0, {}, CompressedImageView2D{CompressedPixelFormat::RGBAS3tcDxt3, {12, 12}, CompressedSubDataComplete});
-
-    MAGNUM_VERIFY_NO_GL_ERROR();
-
-    CompressedImage3D image = texture.compressedSubImage(0, Range3Di::fromSize({4, 4, 0}, {4, 4, 1}), {data.storage});
-
-    MAGNUM_VERIFY_NO_GL_ERROR();
-
-    CORRADE_COMPARE(image.size(), (Vector3i{4, 4, 1}));
-    CORRADE_COMPARE_AS(Containers::arrayCast<UnsignedByte>(image.data()).exceptPrefix(data.offset),
-        data.data,
-        TestSuite::Compare::Container);
-}
-
-void CubeMapTextureGLTest::compressedSubImageQueryView() {
-    auto&& data = CompressedPixelStorageData[testCaseInstanceId()];
-    setTestCaseDescription(data.name);
-
-    if(!Context::current().isExtensionSupported<Extensions::ARB::get_texture_sub_image>())
-        CORRADE_SKIP(Extensions::ARB::get_texture_sub_image::string() << "is not supported.");
-    if(!Context::current().isExtensionSupported<Extensions::EXT::texture_compression_s3tc>())
-        CORRADE_SKIP(Extensions::EXT::texture_compression_s3tc::string() << "is not supported.");
-    if(data.storage != CompressedPixelStorage{} && !Context::current().isExtensionSupported<Extensions::ARB::compressed_texture_pixel_storage>())
-        CORRADE_SKIP(Extensions::ARB::compressed_texture_pixel_storage::string() << "is not supported.");
-    if(data.storage == CompressedPixelStorage{} && !Context::current().isExtensionSupported<Extensions::ARB::internalformat_query2>())
-        CORRADE_SKIP(Extensions::ARB::internalformat_query2::string() << "is not supported.");
-
-    CubeMapTexture texture;
-    texture.setStorage(1, TextureFormat::CompressedRGBAS3tcDxt3, Vector2i{12})
-        .setCompressedSubImage(CubeMapCoordinate::PositiveX, 0, {}, CompressedImageView2D{CompressedPixelFormat::RGBAS3tcDxt3, {12, 12}, CompressedSubDataComplete});
-
-    MAGNUM_VERIFY_NO_GL_ERROR();
-
-    Containers::Array<char> imageData{data.offset + 16};
-    MutableCompressedImageView3D image{data.storage, CompressedPixelFormat::RGBAS3tcDxt3, {4, 4, 1}, imageData, ImageFlag3D::Array};
-    texture.compressedSubImage(0, Range3Di::fromSize({4, 4, 0}, {4, 4, 1}), image);
-
-    MAGNUM_VERIFY_NO_GL_ERROR();
-
-    /* Doesn't matter what flags are set, they stay untouched */
-    CORRADE_COMPARE(image.flags(), ImageFlag3D::Array);
-    CORRADE_COMPARE(image.size(), (Vector3i{4, 4, 1}));
-    CORRADE_COMPARE_AS(Containers::arrayCast<UnsignedByte>(image.data()).exceptPrefix(data.offset),
-        data.data,
-        TestSuite::Compare::Container);
-}
-
-void CubeMapTextureGLTest::compressedSubImageQueryViewNullptr() {
-    CORRADE_SKIP_IF_NO_ASSERT();
-
-    if(!Context::current().isExtensionSupported<Extensions::EXT::texture_compression_s3tc>())
-        CORRADE_SKIP(Extensions::EXT::texture_compression_s3tc::string() << "is not supported.");
-
-    CubeMapTexture texture;
-    texture.setStorage(1, TextureFormat::CompressedRGBAS3tcDxt3, Vector2i{12});
-
-    MAGNUM_VERIFY_NO_GL_ERROR();
-
-    MutableCompressedImageView3D image{CompressedPixelFormat::RGBAS3tcDxt3, Vector3i{4, 4, 1}, {nullptr, 16}};
-
-    Containers::String out;
-    Error redirectError{&out};
-    texture.compressedSubImage(0, Range3Di::fromSize({4, 4, 0}, {4, 4, 1}), image);
-    CORRADE_COMPARE(out, "GL::CubeMapTexture::compressedSubImage(): image view is nullptr\n");
-}
-
-void CubeMapTextureGLTest::compressedSubImageQueryViewBadSize() {
-    CORRADE_SKIP_IF_NO_ASSERT();
-
-    if(!Context::current().isExtensionSupported<Extensions::EXT::texture_compression_s3tc>())
-        CORRADE_SKIP(Extensions::EXT::texture_compression_s3tc::string() << "is not supported.");
-
-    CubeMapTexture texture;
-    texture.setStorage(1, TextureFormat::CompressedRGBAS3tcDxt3, Vector2i{12});
-
-    MAGNUM_VERIFY_NO_GL_ERROR();
-
-    char data[2*16];
-    MutableCompressedImageView3D image{CompressedPixelFormat::RGBAS3tcDxt3, Vector3i{4, 4, 2}, data};
-
-    Containers::String out;
-    Error redirectError{&out};
-    texture.compressedSubImage(0, Range3Di::fromSize({4, 4, 0}, {4, 4, 1}), image);
-    CORRADE_COMPARE(out, "GL::CubeMapTexture::compressedSubImage(): expected image view size Vector(4, 4, 1) but got Vector(4, 4, 2)\n");
-}
-
-void CubeMapTextureGLTest::compressedSubImageQueryViewBadDataSize() {
-    CORRADE_SKIP_IF_NO_ASSERT();
-
-    if(!Context::current().isExtensionSupported<Extensions::EXT::texture_compression_s3tc>())
-        CORRADE_SKIP(Extensions::EXT::texture_compression_s3tc::string() << "is not supported.");
-
-    CubeMapTexture texture;
-    texture.setStorage(1, TextureFormat::CompressedRGBAS3tcDxt3, Vector2i{12});
-
-    MAGNUM_VERIFY_NO_GL_ERROR();
-
-    char data[16 - 1];
-    MutableCompressedImageView3D image{CompressedPixelFormat::RGBAS3tcDxt3, Vector3i{4, 4, 1}, data};
-
-    Containers::String out;
-    Error redirectError{&out};
-    texture.compressedSubImage(0, Range3Di::fromSize({4, 4, 0}, {4, 4, 1}), image);
-    CORRADE_COMPARE(out, "GL::CubeMapTexture::compressedSubImage(): expected image view data size 16 bytes but got 15\n");
-}
-
-void CubeMapTextureGLTest::compressedSubImageQueryViewBadFormat() {
-    CORRADE_SKIP_IF_NO_ASSERT();
-
-    if(!Context::current().isExtensionSupported<Extensions::EXT::texture_compression_s3tc>())
-        CORRADE_SKIP(Extensions::EXT::texture_compression_s3tc::string() << "is not supported.");
-
-    CubeMapTexture texture;
-    texture.setStorage(1, TextureFormat::CompressedRGBAS3tcDxt3, Vector2i{12});
-
-    MAGNUM_VERIFY_NO_GL_ERROR();
-
-    char data[16];
-    MutableCompressedImageView3D image{CompressedPixelFormat::RGBAS3tcDxt1, Vector3i{4, 4, 1}, data};
-
-    Containers::String out;
-    Error redirectError{&out};
-    texture.compressedSubImage(0, Range3Di::fromSize({4, 4, 0}, {4, 4, 1}), image);
-    CORRADE_COMPARE(out, "GL::CubeMapTexture::compressedSubImage(): expected image view format GL::CompressedPixelFormat::RGBAS3tcDxt3 but got GL::CompressedPixelFormat::RGBAS3tcDxt1\n");
-}
-
-void CubeMapTextureGLTest::compressedSubImageQueryBuffer() {
-    auto&& data = CompressedPixelStorageData[testCaseInstanceId()];
-    setTestCaseDescription(data.name);
-
-    if(!Context::current().isExtensionSupported<Extensions::ARB::get_texture_sub_image>())
-        CORRADE_SKIP(Extensions::ARB::get_texture_sub_image::string() << "is not supported.");
-    if(!Context::current().isExtensionSupported<Extensions::EXT::texture_compression_s3tc>())
-        CORRADE_SKIP(Extensions::EXT::texture_compression_s3tc::string() << "is not supported.");
-    if(data.storage != CompressedPixelStorage{} && !Context::current().isExtensionSupported<Extensions::ARB::compressed_texture_pixel_storage>())
-        CORRADE_SKIP(Extensions::ARB::compressed_texture_pixel_storage::string() << "is not supported.");
-    if(data.storage == CompressedPixelStorage{} && !Context::current().isExtensionSupported<Extensions::ARB::internalformat_query2>())
-        CORRADE_SKIP(Extensions::ARB::internalformat_query2::string() << "is not supported.");
-
-    CubeMapTexture texture;
-    texture.setStorage(1, TextureFormat::CompressedRGBAS3tcDxt3, Vector2i{12})
-           .setCompressedSubImage(CubeMapCoordinate::PositiveX, 0, {}, CompressedImageView2D{CompressedPixelFormat::RGBAS3tcDxt3, {12, 12}, CompressedSubDataComplete});
-
-    MAGNUM_VERIFY_NO_GL_ERROR();
-
-    CompressedBufferImage3D image = texture.compressedSubImage(0, Range3Di::fromSize({4, 4, 0}, {4, 4, 1}), {data.storage}, BufferUsage::StaticRead);
-    const auto imageData = image.buffer().data();
-
-    MAGNUM_VERIFY_NO_GL_ERROR();
-
-    CORRADE_COMPARE(image.size(), (Vector3i{4, 4, 1}));
-    CORRADE_COMPARE_AS(
-        Containers::arrayCast<UnsignedByte>(imageData).exceptPrefix(data.offset),
-        data.data,
-        TestSuite::Compare::Container);
 }
 #endif
 
@@ -2033,9 +1754,87 @@ void CubeMapTextureGLTest::image3DQueryViewBadSize() {
     texture.image(0, image);
     CORRADE_COMPARE(out, "GL::CubeMapTexture::image(): expected image view size Vector(2, 2, 6) but got Vector(2, 1, 6)\n");
 }
-#endif
 
-#ifndef MAGNUM_TARGET_GLES
+void CubeMapTextureGLTest::subImage3DQuery() {
+    auto&& data = PixelStorageData[testCaseInstanceId()];
+    setTestCaseDescription(data.name);
+
+    if(!Context::current().isExtensionSupported<Extensions::ARB::get_texture_sub_image>())
+        CORRADE_SKIP(Extensions::ARB::get_texture_sub_image::string() << "is not supported.");
+
+    CubeMapTexture texture;
+    texture.setStorage(1, TextureFormat::RGBA8, Vector2i{4})
+           .setSubImage(CubeMapCoordinate::PositiveX, 0, {}, ImageView2D{PixelFormat::RGBA, PixelType::UnsignedByte, {4, 4}, SubDataComplete});
+
+    MAGNUM_VERIFY_NO_GL_ERROR();
+
+    Image3D image = texture.subImage(0, Range3Di::fromSize({1, 1, 0}, {2, 2, 1}),
+        {data.storage,
+        PixelFormat::RGBA, PixelType::UnsignedByte});
+
+    MAGNUM_VERIFY_NO_GL_ERROR();
+
+    CORRADE_COMPARE(image.flags(), ImageFlag3D::Array);
+    CORRADE_COMPARE(image.size(), Vector3i(2, 2, 1));
+    CORRADE_COMPARE_AS(Containers::arrayCast<const UnsignedByte>(image.data()).exceptPrefix(data.offset),
+        data.data,
+        TestSuite::Compare::Container);
+}
+
+void CubeMapTextureGLTest::subImage3DQueryView() {
+    auto&& data = PixelStorageData[testCaseInstanceId()];
+    setTestCaseDescription(data.name);
+
+    if(!Context::current().isExtensionSupported<Extensions::ARB::get_texture_sub_image>())
+        CORRADE_SKIP(Extensions::ARB::get_texture_sub_image::string() << "is not supported.");
+
+    CubeMapTexture texture;
+    texture.setStorage(1, TextureFormat::RGBA8, Vector2i{4})
+           .setSubImage(CubeMapCoordinate::PositiveX, 0, {}, ImageView2D{PixelFormat::RGBA, PixelType::UnsignedByte, {4, 4}, SubDataComplete});
+
+    MAGNUM_VERIFY_NO_GL_ERROR();
+
+    Containers::Array<char> imageData{data.offset + 2*2*4};
+    MutableImageView3D image{data.storage,
+        PixelFormat::RGBA, PixelType::UnsignedByte, {2, 2, 1}, imageData, ImageFlag3D::Array};
+    texture.subImage(0, Range3Di::fromSize({1, 1, 0}, {2, 2, 1}), image);
+
+    MAGNUM_VERIFY_NO_GL_ERROR();
+
+    /* Doesn't matter what flags are set, they stay untouched */
+    CORRADE_COMPARE(image.flags(), ImageFlag3D::Array);
+    CORRADE_COMPARE(image.size(), Vector3i(2, 2, 1));
+    CORRADE_COMPARE_AS(Containers::arrayCast<const UnsignedByte>(image.data()).exceptPrefix(data.offset),
+        data.data,
+        TestSuite::Compare::Container);
+}
+
+void CubeMapTextureGLTest::subImage3DQueryBuffer() {
+    auto&& data = PixelStorageData[testCaseInstanceId()];
+    setTestCaseDescription(data.name);
+
+    if(!Context::current().isExtensionSupported<Extensions::ARB::get_texture_sub_image>())
+        CORRADE_SKIP(Extensions::ARB::get_texture_sub_image::string() << "is not supported.");
+
+    CubeMapTexture texture;
+    texture.setStorage(1, TextureFormat::RGBA8, Vector2i{4})
+           .setSubImage(CubeMapCoordinate::PositiveX, 0, {}, ImageView2D{PixelFormat::RGBA, PixelType::UnsignedByte, {4, 4}, SubDataComplete});
+
+    MAGNUM_VERIFY_NO_GL_ERROR();
+
+    BufferImage3D image = texture.subImage(0, Range3Di::fromSize({1, 1, 0}, {2, 2, 1}),
+        {data.storage,
+        PixelFormat::RGBA, PixelType::UnsignedByte}, BufferUsage::StaticRead);
+    const auto imageData = image.buffer().data();
+
+    MAGNUM_VERIFY_NO_GL_ERROR();
+
+    CORRADE_COMPARE(image.size(), Vector3i(2, 2, 1));
+    CORRADE_COMPARE_AS(Containers::arrayCast<UnsignedByte>(imageData).exceptPrefix(data.offset),
+        data.data,
+        TestSuite::Compare::Container);
+}
+
 void CubeMapTextureGLTest::compressedImage3D() {
     auto&& data = CompressedFullPixelStorageData[testCaseInstanceId()];
     setTestCaseDescription(data.name);
@@ -2235,26 +2034,6 @@ void CubeMapTextureGLTest::compressedImage3DQueryViewBadSize() {
     CORRADE_COMPARE(out, "GL::CubeMapTexture::compressedImage(): expected image view size Vector(4, 4, 6) but got Vector(4, 8, 6)\n");
 }
 
-void CubeMapTextureGLTest::compressedImage3DQueryViewBadDataSize() {
-    CORRADE_SKIP_IF_NO_ASSERT();
-
-    if(!Context::current().isExtensionSupported<Extensions::EXT::texture_compression_s3tc>())
-        CORRADE_SKIP(Extensions::EXT::texture_compression_s3tc::string() << "is not supported.");
-
-    CubeMapTexture texture;
-    texture.setStorage(1, TextureFormat::CompressedRGBAS3tcDxt3, Vector2i{4});
-
-    MAGNUM_VERIFY_NO_GL_ERROR();
-
-    char data[16*6 - 1];
-    MutableCompressedImageView3D image{CompressedPixelFormat::RGBAS3tcDxt3, Vector3i{4, 4, 6}, data};
-
-    Containers::String out;
-    Error redirectError{&out};
-    texture.compressedImage(0, image);
-    CORRADE_COMPARE(out, "GL::CubeMapTexture::compressedImage(): expected image view data size 96 bytes but got 95\n");
-}
-
 void CubeMapTextureGLTest::compressedImage3DQueryViewBadFormat() {
     CORRADE_SKIP_IF_NO_ASSERT();
 
@@ -2273,6 +2052,152 @@ void CubeMapTextureGLTest::compressedImage3DQueryViewBadFormat() {
     Error redirectError{&out};
     texture.compressedImage(0, image);
     CORRADE_COMPARE(out, "GL::CubeMapTexture::compressedImage(): expected image view format GL::CompressedPixelFormat::RGBAS3tcDxt3 but got GL::CompressedPixelFormat::RGBAS3tcDxt1\n");
+}
+
+void CubeMapTextureGLTest::compressedSubImage3DQuery() {
+    auto&& data = CompressedPixelStorageData[testCaseInstanceId()];
+    setTestCaseDescription(data.name);
+
+    if(!Context::current().isExtensionSupported<Extensions::ARB::get_texture_sub_image>())
+        CORRADE_SKIP(Extensions::ARB::get_texture_sub_image::string() << "is not supported.");
+    if(!Context::current().isExtensionSupported<Extensions::EXT::texture_compression_s3tc>())
+        CORRADE_SKIP(Extensions::EXT::texture_compression_s3tc::string() << "is not supported.");
+    if(data.storage != CompressedPixelStorage{} && !Context::current().isExtensionSupported<Extensions::ARB::compressed_texture_pixel_storage>())
+        CORRADE_SKIP(Extensions::ARB::compressed_texture_pixel_storage::string() << "is not supported.");
+
+    CubeMapTexture texture;
+    texture.setStorage(1, TextureFormat::CompressedRGBAS3tcDxt3, Vector2i{12})
+        .setCompressedSubImage(CubeMapCoordinate::PositiveX, 0, {}, CompressedImageView2D{CompressedPixelFormat::RGBAS3tcDxt3, {12, 12}, CompressedSubDataComplete});
+
+    MAGNUM_VERIFY_NO_GL_ERROR();
+
+    CompressedImage3D image = texture.compressedSubImage(0, Range3Di::fromSize({4, 4, 0}, {4, 4, 1}), {data.storage});
+
+    MAGNUM_VERIFY_NO_GL_ERROR();
+
+    CORRADE_COMPARE(image.size(), (Vector3i{4, 4, 1}));
+    CORRADE_COMPARE_AS(Containers::arrayCast<UnsignedByte>(image.data()).exceptPrefix(data.offset),
+        data.data,
+        TestSuite::Compare::Container);
+}
+
+void CubeMapTextureGLTest::compressedSubImage3DQueryView() {
+    auto&& data = CompressedPixelStorageData[testCaseInstanceId()];
+    setTestCaseDescription(data.name);
+
+    if(!Context::current().isExtensionSupported<Extensions::ARB::get_texture_sub_image>())
+        CORRADE_SKIP(Extensions::ARB::get_texture_sub_image::string() << "is not supported.");
+    if(!Context::current().isExtensionSupported<Extensions::EXT::texture_compression_s3tc>())
+        CORRADE_SKIP(Extensions::EXT::texture_compression_s3tc::string() << "is not supported.");
+    if(data.storage != CompressedPixelStorage{} && !Context::current().isExtensionSupported<Extensions::ARB::compressed_texture_pixel_storage>())
+        CORRADE_SKIP(Extensions::ARB::compressed_texture_pixel_storage::string() << "is not supported.");
+
+    CubeMapTexture texture;
+    texture.setStorage(1, TextureFormat::CompressedRGBAS3tcDxt3, Vector2i{12})
+        .setCompressedSubImage(CubeMapCoordinate::PositiveX, 0, {}, CompressedImageView2D{CompressedPixelFormat::RGBAS3tcDxt3, {12, 12}, CompressedSubDataComplete});
+
+    MAGNUM_VERIFY_NO_GL_ERROR();
+
+    Containers::Array<char> imageData{data.offset + 16};
+    MutableCompressedImageView3D image{data.storage, CompressedPixelFormat::RGBAS3tcDxt3, {4, 4, 1}, imageData, ImageFlag3D::Array};
+    texture.compressedSubImage(0, Range3Di::fromSize({4, 4, 0}, {4, 4, 1}), image);
+
+    MAGNUM_VERIFY_NO_GL_ERROR();
+
+    /* Doesn't matter what flags are set, they stay untouched */
+    CORRADE_COMPARE(image.flags(), ImageFlag3D::Array);
+    CORRADE_COMPARE(image.size(), (Vector3i{4, 4, 1}));
+    CORRADE_COMPARE_AS(Containers::arrayCast<UnsignedByte>(image.data()).exceptPrefix(data.offset),
+        data.data,
+        TestSuite::Compare::Container);
+}
+
+void CubeMapTextureGLTest::compressedSubImage3DQueryViewNullptr() {
+    CORRADE_SKIP_IF_NO_ASSERT();
+
+    if(!Context::current().isExtensionSupported<Extensions::EXT::texture_compression_s3tc>())
+        CORRADE_SKIP(Extensions::EXT::texture_compression_s3tc::string() << "is not supported.");
+
+    CubeMapTexture texture;
+    texture.setStorage(1, TextureFormat::CompressedRGBAS3tcDxt3, Vector2i{12});
+
+    MAGNUM_VERIFY_NO_GL_ERROR();
+
+    MutableCompressedImageView3D image{CompressedPixelFormat::RGBAS3tcDxt3, Vector3i{4, 4, 1}, {nullptr, 16}};
+
+    Containers::String out;
+    Error redirectError{&out};
+    texture.compressedSubImage(0, Range3Di::fromSize({4, 4, 0}, {4, 4, 1}), image);
+    CORRADE_COMPARE(out, "GL::CubeMapTexture::compressedSubImage(): image view is nullptr\n");
+}
+
+void CubeMapTextureGLTest::compressedSubImage3DQueryViewBadSize() {
+    CORRADE_SKIP_IF_NO_ASSERT();
+
+    if(!Context::current().isExtensionSupported<Extensions::EXT::texture_compression_s3tc>())
+        CORRADE_SKIP(Extensions::EXT::texture_compression_s3tc::string() << "is not supported.");
+
+    CubeMapTexture texture;
+    texture.setStorage(1, TextureFormat::CompressedRGBAS3tcDxt3, Vector2i{12});
+
+    MAGNUM_VERIFY_NO_GL_ERROR();
+
+    char data[2*16];
+    MutableCompressedImageView3D image{CompressedPixelFormat::RGBAS3tcDxt3, Vector3i{4, 4, 2}, data};
+
+    Containers::String out;
+    Error redirectError{&out};
+    texture.compressedSubImage(0, Range3Di::fromSize({4, 4, 0}, {4, 4, 1}), image);
+    CORRADE_COMPARE(out, "GL::CubeMapTexture::compressedSubImage(): expected image view size Vector(4, 4, 1) but got Vector(4, 4, 2)\n");
+}
+
+void CubeMapTextureGLTest::compressedSubImage3DQueryViewBadFormat() {
+    CORRADE_SKIP_IF_NO_ASSERT();
+
+    if(!Context::current().isExtensionSupported<Extensions::EXT::texture_compression_s3tc>())
+        CORRADE_SKIP(Extensions::EXT::texture_compression_s3tc::string() << "is not supported.");
+
+    CubeMapTexture texture;
+    texture.setStorage(1, TextureFormat::CompressedRGBAS3tcDxt3, Vector2i{12});
+
+    MAGNUM_VERIFY_NO_GL_ERROR();
+
+    char data[16];
+    MutableCompressedImageView3D image{CompressedPixelFormat::RGBAS3tcDxt1, Vector3i{4, 4, 1}, data};
+
+    Containers::String out;
+    Error redirectError{&out};
+    texture.compressedSubImage(0, Range3Di::fromSize({4, 4, 0}, {4, 4, 1}), image);
+    CORRADE_COMPARE(out, "GL::CubeMapTexture::compressedSubImage(): expected image view format GL::CompressedPixelFormat::RGBAS3tcDxt3 but got GL::CompressedPixelFormat::RGBAS3tcDxt1\n");
+}
+
+void CubeMapTextureGLTest::compressedSubImage3DQueryBuffer() {
+    auto&& data = CompressedPixelStorageData[testCaseInstanceId()];
+    setTestCaseDescription(data.name);
+
+    if(!Context::current().isExtensionSupported<Extensions::ARB::get_texture_sub_image>())
+        CORRADE_SKIP(Extensions::ARB::get_texture_sub_image::string() << "is not supported.");
+    if(!Context::current().isExtensionSupported<Extensions::EXT::texture_compression_s3tc>())
+        CORRADE_SKIP(Extensions::EXT::texture_compression_s3tc::string() << "is not supported.");
+    if(data.storage != CompressedPixelStorage{} && !Context::current().isExtensionSupported<Extensions::ARB::compressed_texture_pixel_storage>())
+        CORRADE_SKIP(Extensions::ARB::compressed_texture_pixel_storage::string() << "is not supported.");
+
+    CubeMapTexture texture;
+    texture.setStorage(1, TextureFormat::CompressedRGBAS3tcDxt3, Vector2i{12})
+           .setCompressedSubImage(CubeMapCoordinate::PositiveX, 0, {}, CompressedImageView2D{CompressedPixelFormat::RGBAS3tcDxt3, {12, 12}, CompressedSubDataComplete});
+
+    MAGNUM_VERIFY_NO_GL_ERROR();
+
+    CompressedBufferImage3D image = texture.compressedSubImage(0, Range3Di::fromSize({4, 4, 0}, {4, 4, 1}), {data.storage}, BufferUsage::StaticRead);
+    const auto imageData = image.buffer().data();
+
+    MAGNUM_VERIFY_NO_GL_ERROR();
+
+    CORRADE_COMPARE(image.size(), (Vector3i{4, 4, 1}));
+    CORRADE_COMPARE_AS(
+        Containers::arrayCast<UnsignedByte>(imageData).exceptPrefix(data.offset),
+        data.data,
+        TestSuite::Compare::Container);
 }
 #endif
 

@@ -568,9 +568,11 @@ using namespace Math::Literals;
 
 Color3 a = 0x33b27f_srgbf;      // {0.0331048f, 0.445201f, 0.212231f}
 Color4ub b = 0x33b27fcc_rgba;   // {0x33, 0xb2, 0x7f, 0xcc}
+Color3h c = 0x33b27f_rgbh;      // {0.2_h, 0.6982_h, 0.498_h}
 /* [types-literals-colors] */
 static_cast<void>(a);
 static_cast<void>(b);
+static_cast<void>(c);
 }
 
 {
@@ -713,12 +715,19 @@ static_cast<void>(d);
 Float sine(Rad angle);
 Float a = 60.0f;
 Deg b;
-/* "warning C4312: discarding return value of function with [[nodiscard]]
+/* "warning C4834: discarding return value of function with [[nodiscard]]
    attribute". Yeah, of course it is. Am I not allowed to write succint code
-   snippets anymore?! */
-#ifdef CORRADE_TARGET_MSVC
+   snippets anymore?!
+
+   Same happens on clang-cl (which uses the MSVC STL), but because clang-cl
+   reports itself as MSVC and for it the MSVC-specific warning suppressions
+   don't work, check for clang-cl first and for MSVC second. */
+#ifdef CORRADE_TARGET_CLANG_CL
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-result"
+#elif defined(CORRADE_TARGET_MSVC)
 #pragma warning(push)
-#pragma warning(disable: 4312)
+#pragma warning(disable: 4834)
 #endif
 /* [Deg-usage-explicit-conversion] */
 //sine(a);                      // compilation error
@@ -729,7 +738,9 @@ std::sin(Float(Rad{b}));        // required explicit conversion hints to user
                                 // that this case needs special attention
                                 // (i.e., conversion to radians)
 /* [Deg-usage-explicit-conversion] */
-#ifdef CORRADE_TARGET_MSVC
+#ifdef CORRADE_TARGET_CLANG_CL
+#pragma GCC diagnostic pop
+#elif defined(CORRADE_TARGET_MSVC)
 #pragma warning(pop)
 #endif
 }
@@ -1037,6 +1048,38 @@ static_cast<void>(a);
 using namespace Math::Literals;
 Color4 a = 0x33b27fcc_srgbaf;   // {0.0331048f, 0.445201f, 0.212231f, 0.8f}
 /* [_srgbaf] */
+static_cast<void>(a);
+}
+
+{
+/* [_rgbh] */
+using namespace Math::Literals;
+Color3h a = 0x33b27f_rgbh;      // {0.2_h, 0.6982_h, 0.498_h}
+/* [_rgbh] */
+static_cast<void>(a);
+}
+
+{
+/* [_srgbh] */
+using namespace Math::Literals;
+Color3h a = 0x33b27f_srgbh;     // {0.03311_h, 0.4453_h, 0.2123_h}
+/* [_srgbh] */
+static_cast<void>(a);
+}
+
+{
+/* [_rgbah] */
+using namespace Math::Literals;
+Color4h a = 0x33b27fcc_rgbah;   // {0.2_h, 0.6982_h, 0.498_h, 0.7998_h}
+/* [_rgbah] */
+static_cast<void>(a);
+}
+
+{
+/* [_srgbah] */
+using namespace Math::Literals;
+Color4h a = 0x33b27fcc_srgbah;  // {0.03311_h, 0.4453_h, 0.2123_h, 0.7998_h}
+/* [_srgbah] */
 static_cast<void>(a);
 }
 

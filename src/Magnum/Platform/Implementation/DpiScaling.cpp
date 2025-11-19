@@ -82,27 +82,27 @@ Float x11DpiScaling() {
        won't be and that's okay -- it may be using Wayland or something else. */
     void* xlib = dlopen(nullptr, RTLD_NOW|RTLD_GLOBAL);
     Containers::ScopeGuard closeXlib{xlib, dlclose};
-    #ifdef CORRADE_TARGET_GCC /* http://www.mr-edd.co.uk/blog/supressing_gcc_warnings */
+    #ifdef CORRADE_TARGET_GCC /* https://web.archive.org/web/20160826013457/http://www.mr-edd.co.uk/blog/supressing_gcc_warnings */
     __extension__
     #endif
     auto xOpenDisplay = reinterpret_cast<Display*(*)(char*)>(dlsym(xlib, "XOpenDisplay"));
-    #ifdef CORRADE_TARGET_GCC /* http://www.mr-edd.co.uk/blog/supressing_gcc_warnings */
+    #ifdef CORRADE_TARGET_GCC /* see above */
     __extension__
     #endif
     auto xCloseDisplay = reinterpret_cast<int(*)(Display*)>(dlsym(xlib, "XCloseDisplay"));
-    #ifdef CORRADE_TARGET_GCC /* http://www.mr-edd.co.uk/blog/supressing_gcc_warnings */
+    #ifdef CORRADE_TARGET_GCC /* see above */
     __extension__
     #endif
     auto xResourceManagerString = reinterpret_cast<char*(*)(Display*)>(dlsym(xlib, "XResourceManagerString"));
-    #ifdef CORRADE_TARGET_GCC /* http://www.mr-edd.co.uk/blog/supressing_gcc_warnings */
+    #ifdef CORRADE_TARGET_GCC /* see above */
     __extension__
     #endif
     auto xrmGetStringDatabase = reinterpret_cast<XrmDatabase(*)(const char*)>(dlsym(xlib, "XrmGetStringDatabase"));
-    #ifdef CORRADE_TARGET_GCC /* http://www.mr-edd.co.uk/blog/supressing_gcc_warnings */
+    #ifdef CORRADE_TARGET_GCC /* see above */
     __extension__
     #endif
     auto xrmGetResource = reinterpret_cast<int(*)(XrmDatabase, const char*, const char*, char**, XrmValue*)>(dlsym(xlib, "XrmGetResource"));
-    #ifdef CORRADE_TARGET_GCC /* http://www.mr-edd.co.uk/blog/supressing_gcc_warnings */
+    #ifdef CORRADE_TARGET_GCC /* see above */
     __extension__
     #endif
     auto xrmDestroyDatabase = reinterpret_cast<void(*)(XrmDatabase)>(dlsym(xlib, "XrmDestroyDatabase"));
@@ -170,17 +170,22 @@ bool isWindowsAppDpiAware() {
     if(shcore) {
         /* GCC 8 adds -Wcast-function-type, enabled by default with -Wextra,
            which causes this line to emit a warning on MinGW. We know what
-           we're doing, so suppress that.
+           we're doing, so suppress that. Clang implements it since version 13,
+           and it's a part of -Wextra since 19.1, thus warning when clang-cl
+           19.1+ is used:
+            https://github.com/llvm/llvm-project/commit/217f0f735afec57a51fa6f9ab863d4713a2f85e2
+            https://github.com/llvm/llvm-project/commit/1de7e6c8cba27296f3fc16d107822ea0ee856759
 
-           Also explicitly check we're not on Clang because certain Clang-based
-           IDEs inherit __GNUC__ if GCC is used instead of leaving it at 4 like
-           Clang itself does. */
-        #if defined(CORRADE_TARGET_GCC) && !defined(CORRADE_TARGET_CLANG) && __GNUC__ >= 8
+           For GCC explicitly check we're not on Clang because certain
+           Clang-based IDEs inherit __GNUC__ if GCC is used instead of leaving
+           it at 4 like Clang itself does, which could lead to the pragma
+           being used on Clang 12 and older, causing unknown pragma warning. */
+        #if (defined(CORRADE_TARGET_GCC) && !defined(CORRADE_TARGET_CLANG) && __GNUC__ >= 8) || (defined(CORRADE_TARGET_CLANG) && __clang_major__ >= 13)
         #pragma GCC diagnostic push
         #pragma GCC diagnostic ignored "-Wcast-function-type"
         #endif
         auto* const getProcessDpiAwareness = reinterpret_cast<HRESULT(WINAPI *)(HANDLE, PROCESS_DPI_AWARENESS*)>(GetProcAddress(shcore, "GetProcessDpiAwareness"));
-        #if defined(CORRADE_TARGET_GCC) && !defined(CORRADE_TARGET_CLANG) && __GNUC__ >= 8
+        #if (defined(CORRADE_TARGET_GCC) && !defined(CORRADE_TARGET_CLANG) && __GNUC__ >= 8) || (defined(CORRADE_TARGET_CLANG) && __clang_major__ >= 13)
         #pragma GCC diagnostic pop
         #endif
         PROCESS_DPI_AWARENESS result{};
@@ -193,19 +198,13 @@ bool isWindowsAppDpiAware() {
        correctly. */
     HMODULE const user32 = GetModuleHandleA("User32.dll");
     CORRADE_INTERNAL_ASSERT(user32);
-    /* GCC 8 adds -Wcast-function-type, enabled by default with -Wextra, which
-       causes this line to emit a warning on MinGW. We know what we're doing,
-       so suppress that.
-
-       Also explicitly check we're not on Clang because certain Clang-based
-       IDEs inherit __GNUC__ if GCC is used instead of leaving it at 4 like
-       Clang itself does. */
-    #if defined(CORRADE_TARGET_GCC) && !defined(CORRADE_TARGET_CLANG) && __GNUC__ >= 8
+    /* Same as above */
+    #if (defined(CORRADE_TARGET_GCC) && !defined(CORRADE_TARGET_CLANG) && __GNUC__ >= 8) || (defined(CORRADE_TARGET_CLANG) && __clang_major__ >= 13)
     #pragma GCC diagnostic push
     #pragma GCC diagnostic ignored "-Wcast-function-type"
     #endif
     auto const isProcessDPIAware = reinterpret_cast<BOOL(WINAPI *)()>(GetProcAddress(user32, "IsProcessDPIAware"));
-    #if defined(CORRADE_TARGET_GCC) && !defined(CORRADE_TARGET_CLANG) && __GNUC__ >= 8
+    #if (defined(CORRADE_TARGET_GCC) && !defined(CORRADE_TARGET_CLANG) && __GNUC__ >= 8) || (defined(CORRADE_TARGET_CLANG) && __clang_major__ >= 13)
     #pragma GCC diagnostic pop
     #endif
     CORRADE_INTERNAL_ASSERT(isProcessDPIAware);

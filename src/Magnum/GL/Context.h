@@ -654,7 +654,8 @@ class MAGNUM_GL_EXPORT Context {
          * OpenGL calls. The returned view is always
          * @relativeref{Corrade,Containers::StringViewFlag::NullTerminated} and
          * @relativeref{Corrade::Containers::StringViewFlag,Global}.
-         * @see @ref versionString(), @ref version(), @fn_gl{GetString} with
+         * @see @ref shadingLanguageVersionStrings(), @ref versionString(),
+         *      @ref version(), @fn_gl{GetString} with
          *      @def_gl_keyword{SHADING_LANGUAGE_VERSION}
          */
         Containers::StringView shadingLanguageVersionString() const;
@@ -665,7 +666,10 @@ class MAGNUM_GL_EXPORT Context {
          * The result is *not* cached, repeated queries will result in repeated
          * OpenGL calls. The returned view is always
          * @relativeref{Corrade,Containers::StringViewFlag::NullTerminated} and
-         * @relativeref{Corrade::Containers::StringViewFlag,Global}.
+         * @relativeref{Corrade::Containers::StringViewFlag,Global}. On GL
+         * before version 4.3, GLES and WebGL is equivalent to
+         * @ref shadingLanguageVersionString(), returning always exactly one
+         * item.
          * @see @ref versionString(), @ref version(), @fn_gl{Get} with
          *      @def_gl_keyword{NUM_SHADING_LANGUAGE_VERSIONS}, @fn_gl{GetString}
          *      with @def_gl_keyword{SHADING_LANGUAGE_VERSION}
@@ -1159,7 +1163,7 @@ class MAGNUM_GL_EXPORT Context::Configuration {
 };
 
 #ifndef DOXYGEN_GENERATING_OUTPUT
-#define MAGNUM_GL_CONTEXT_CONFIGURATION_SUBCLASS_IMPLEMENTATION(Type)       \
+#define _MAGNUM_GL_CONTEXT_CONFIGURATION_SUBCLASS_IMPLEMENTATION(Type)      \
     Type& addDisabledWorkarounds(const Containers::StringIterable& workarounds) { \
         GL::Context::Configuration::addDisabledWorkarounds(workarounds);    \
         return *this;                                                       \

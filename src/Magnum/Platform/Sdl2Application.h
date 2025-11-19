@@ -113,7 +113,7 @@ namespace Implementation {
 
 @m_keywords{Application}
 
-Application using the [Simple DirectMedia Layer](http://www.libsdl.org/)
+Application using the [Simple DirectMedia Layer](https://www.libsdl.org)
 toolkit. Supports keyboard and mouse handling. This application library is
 available for all platforms for which SDL2 is ported except Android (thus is
 avaiable also on @ref CORRADE_TARGET_EMSCRIPTEN "Emscripten", see respective
@@ -124,7 +124,7 @@ sections in @ref building-corrade-cross-emscripten "Corrade's" and
 
 @thirdparty This plugin makes use of the [SDL2](https://www.libsdl.org/)
     library, released under the @m_class{m-label m-success} **zlib license**
-    ([license text](http://www.gzip.org/zlib/zlib_license.html),
+    ([license text](https://zlib.net/zlib_license.html),
     [choosealicense.com](https://choosealicense.com/licenses/zlib/)).
     Attribution is appreciated but not required.
 
@@ -221,7 +221,7 @@ final package along with a PowerShell script for easy local installation.
 
 @section Platform-Sdl2Application-usage General usage
 
-This application library depends on the [SDL2](http://www.libsdl.org) library
+This application library depends on the [SDL2](https://www.libsdl.org) library
 version 2.0.6 and newer. On Emscripten, the builtin minimal SDL implementation
 is used. The application library is built if `MAGNUM_WITH_SDL2APPLICATION` is
 enabled when building Magnum. To use this library with CMake, request the
@@ -551,6 +551,7 @@ class Sdl2Application {
         #endif
         class ExitEvent;
         class ViewportEvent;
+        class FocusEvent;
         class InputEvent;
         class KeyEvent;
         class PointerEvent;
@@ -807,10 +808,10 @@ class Sdl2Application {
          * @param configuration     Application configuration
          * @param glConfiguration   OpenGL context configuration
          *
-         * Must be called only if the context wasn't created by the constructor
-         * itself, i.e. when passing @ref NoCreate to it. Error message is
-         * printed and the program exits if the context cannot be created, see
-         * @ref tryCreate() for an alternative.
+         * Must be called if and only if the context wasn't created by the
+         * constructor itself, i.e. when passing @ref NoCreate to it. Error
+         * message is printed and the program exits if the context cannot be
+         * created, see @ref tryCreate() for an alternative.
          *
          * On desktop GL, if version is not specified in @p glConfiguration,
          * the application first tries to create core context (OpenGL 3.2+ on
@@ -1117,6 +1118,26 @@ class Sdl2Application {
         virtual void viewportEvent(ViewportEvent& event);
 
         /**
+         * @brief Window focus event
+         * @m_since_latest
+         *
+         * Called when the window gains (keyboard) input focus. The default
+         * implementation does nothing.
+         */
+        virtual void focusEvent(FocusEvent& event);
+
+        /**
+         * @brief Window blur event
+         * @m_since_latest
+         *
+         * Called when the window loses (keyboard) input focus, which for
+         * example can be used by the application code to discard all
+         * information about currently pressed keys. The default implementation
+         * does nothing.
+         */
+        virtual void blurEvent(FocusEvent& event);
+
+        /**
          * @brief Draw event
          *
          * Called when the screen is redrawn. You should clean the framebuffer
@@ -1135,11 +1156,33 @@ class Sdl2Application {
 
         /** @{ @name Keyboard handling */
 
+    public:
+        #ifndef CORRADE_TARGET_EMSCRIPTEN
+        /**
+         * @brief Whether a key is pressed
+         * @m_since_latest
+         *
+         * If a key is pressed, i.e. @ref keyPressEvent() with given @p key was
+         * fired but not a @ref keyReleaseEvent() yet, the function returns
+         * @cpp true @ce. For unknown @ref Key values returns @cpp false @ce.
+         *
+         * This function only queries immediate keyboard state at given point
+         * in time, which means that if a particular key got pressed and
+         * released again in between calls to this function, it will not be
+         * reported as pressed. To avoid losing key presses, prefer to get
+         * keyboard press and release events through @ref keyPressEvent() and
+         * @ref keyReleaseEvent() instead if possible.
+         * @note Not available on @ref CORRADE_TARGET_EMSCRIPTEN "Emscripten".
+         */
+        bool isKeyPressed(Key key);
+        #endif
+
+    private:
         /**
          * @brief Key press event
          *
          * Called when a key is pressed. Default implementation does nothing.
-         * @see @ref platform-windowed-key-events
+         * @see @ref platform-windowed-key-events, @ref isKeyPressed()
          */
         virtual void keyPressEvent(KeyEvent& event);
 
@@ -1147,7 +1190,7 @@ class Sdl2Application {
          * @brief Key release event
          *
          * Called when a key is released. Default implementation does nothing.
-         * @see @ref platform-windowed-key-events
+         * @see @ref platform-windowed-key-events, @ref isKeyPressed()
          */
         virtual void keyReleaseEvent(KeyEvent& event);
 
@@ -1426,6 +1469,30 @@ class Sdl2Application {
          */
         void setTextInputRect(const Range2Di& rect);
 
+        #ifndef CORRADE_TARGET_EMSCRIPTEN
+        /**
+         * @brief Current clipboard text
+         * @m_since_latest
+         *
+         * The returned string is in UTF-8. If the clipboard is empty or
+         * contains non-text data (such as an image), the returned string is
+         * empty.
+         * @note Not available on @ref CORRADE_TARGET_EMSCRIPTEN "Emscripten".
+         */
+        Containers::String clipboardText();
+
+        /**
+         * @brief Set current clipboard text
+         * @m_since_latest
+         *
+         * The @p text is expected to be in UTF-8. If it's not
+         * @relativeref{Corrade,Containers::StringViewFlag::NullTerminated}, a
+         * null-terminated copy is made before passing it to SDL.
+         * @note Not available on @ref CORRADE_TARGET_EMSCRIPTEN "Emscripten".
+         */
+        void setClipboardText(Containers::StringView text);
+        #endif
+
     private:
         /**
          * @brief Text input event
@@ -1636,7 +1703,8 @@ CORRADE_ENUMSET_OPERATORS(Sdl2Application::Modifiers)
 @brief Key
 @m_since_latest
 
-@see @ref KeyEvent::key(), @ref platform-windowed-key-events
+@see @ref KeyEvent::key(), @ref isKeyPressed(), @ref keyToScanCode(),
+    @ref scanCodeToKey(), @ref platform-windowed-key-events
 */
 enum class Sdl2Application::Key: SDL_Keycode {
     Unknown = SDLK_UNKNOWN,     /**< Unknown key */
@@ -2239,7 +2307,7 @@ class Sdl2Application::GLConfiguration: public GL::Context::Configuration {
 
         /* Overloads to remove WTF-factor from method chaining order */
         #ifndef DOXYGEN_GENERATING_OUTPUT
-        MAGNUM_GL_CONTEXT_CONFIGURATION_SUBCLASS_IMPLEMENTATION(GLConfiguration)
+        _MAGNUM_GL_CONTEXT_CONFIGURATION_SUBCLASS_IMPLEMENTATION(GLConfiguration)
         #endif
 
     private:
@@ -2809,6 +2877,42 @@ class Sdl2Application::ViewportEvent {
         const Vector2i _framebufferSize;
         #endif
         const Vector2 _dpiScaling;
+};
+
+/**
+@brief Window focus and blur event
+@m_since_latest
+
+@see @ref focusEvent(), @ref blurEvent()
+*/
+class Sdl2Application::FocusEvent {
+    public:
+        /** @brief Copying is not allowed */
+        FocusEvent(const FocusEvent&) = delete;
+
+        /** @brief Moving is not allowed */
+        FocusEvent(FocusEvent&&) = delete;
+
+        /** @brief Copying is not allowed */
+        FocusEvent& operator=(const FocusEvent&) = delete;
+
+        /** @brief Moving is not allowed */
+        FocusEvent& operator=(FocusEvent&&) = delete;
+
+        /**
+         * @brief Underlying SDL event
+         *
+         * Of type `SDL_WINDOWEVENT`
+         * @see @ref Sdl2Application::anyEvent()
+         */
+        const SDL_Event& event() const { return _event; }
+
+    private:
+        friend Sdl2Application;
+
+        explicit FocusEvent(const SDL_Event& event): _event(event) {}
+
+        const SDL_Event& _event;
 };
 
 /**

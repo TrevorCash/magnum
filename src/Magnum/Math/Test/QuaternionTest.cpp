@@ -69,7 +69,7 @@ struct QuaternionTest: TestSuite::Tester {
     void constructCopy();
     void convert();
 
-    void data();
+    void access();
 
     void compare();
     void isNormalized();
@@ -133,6 +133,10 @@ struct QuaternionTest: TestSuite::Tester {
     void debug();
 };
 
+using namespace Literals;
+
+/* What's a typedef and not a using differs from the typedefs in root Magnum
+   namespace, or is not present there at all */
 using Magnum::Deg;
 using Magnum::Rad;
 using Magnum::Matrix3x3;
@@ -141,8 +145,6 @@ using Magnum::Quaternion;
 using Magnum::Vector2;
 using Magnum::Vector3;
 using Magnum::Vector4;
-
-using namespace Math::Literals;
 
 QuaternionTest::QuaternionTest() {
     addTests({&QuaternionTest::construct,
@@ -154,7 +156,7 @@ QuaternionTest::QuaternionTest() {
               &QuaternionTest::constructCopy,
               &QuaternionTest::convert,
 
-              &QuaternionTest::data,
+              &QuaternionTest::access,
 
               &QuaternionTest::compare,
               &QuaternionTest::isNormalized,
@@ -339,7 +341,7 @@ void QuaternionTest::convert() {
     CORRADE_VERIFY(!std::is_convertible<Quaternion, Quat>::value);
 }
 
-void QuaternionTest::data() {
+void QuaternionTest::access() {
     Quaternion a{{1.0f, 2.0f, 3.0f}, -4.0f};
     CORRADE_COMPARE(a.vector(), (Vector3{1.0f, 2.0f, 3.0f}));
     CORRADE_COMPARE(a.scalar(), -4.0f);

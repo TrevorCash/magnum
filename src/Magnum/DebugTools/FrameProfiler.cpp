@@ -27,13 +27,11 @@
 #include "FrameProfiler.h"
 
 #include <chrono>
-#include <sstream>
 #include <Corrade/Containers/EnumSet.hpp>
 #include <Corrade/Containers/GrowableArray.h>
 #include <Corrade/Containers/StaticArray.h>
 #include <Corrade/Containers/String.h>
 #include <Corrade/Containers/StringIterable.h>
-#include <Corrade/Containers/StringStl.h> /** @todo drop once Debug is stream-free */
 #include <Corrade/Utility/Format.h>
 
 #include "Magnum/Math/Functions.h"
@@ -101,7 +99,7 @@ FrameProfiler& FrameProfiler::operator=(FrameProfiler&& other) noexcept {
         if(measurement._state == &other) measurement._state = this;
 
     /* And the same the other way to avoid the other instance accidentally
-       affecting out measurements */
+       affecting our measurements */
     for(Measurement& measurement: other._measurements)
         if(measurement._state == this) measurement._state = &other;
 
@@ -124,22 +122,23 @@ void FrameProfiler::setup(Containers::Array<Measurement>&& measurements, const U
     }
     #endif
 
-    /* Reset to have a clean slate in case we did some other measurements
-       before */
-    enable();
+    /* Reset to a clean slate in case we did some other measurements before,
+       then either disable or enable based on whether we have anything to
+       measure */
+    reset();
+    _measurements.isEmpty() ? disable() : enable();
 }
 
 void FrameProfiler::setup(const std::initializer_list<Measurement> measurements, const UnsignedInt maxFrameCount) {
     setup(Containers::array(measurements), maxFrameCount);
 }
 
-void FrameProfiler::enable() {
-    _enabled = true;
+void FrameProfiler::reset() {
     #ifndef CORRADE_NO_ASSERT
     _beginFrameCalled = false;
     #endif
     _measuredFrameCount = 0;
-    arrayResize(_data, 0);
+    arrayClear(_data);
 
     /* Wipe out no longer relevant moving sums from all measurements, and
        delayed measurement indices as well (tho for these it's not so
@@ -150,12 +149,18 @@ void FrameProfiler::enable() {
     }
 }
 
+void FrameProfiler::enable() {
+    reset();
+    _enabled = true;
+}
+
 void FrameProfiler::disable() {
     _enabled = false;
 }
 
 void FrameProfiler::beginFrame() {
-    if(!_enabled) return;
+    if(!_enabled)
+        return;
 
     CORRADE_ASSERT(!_beginFrameCalled, "DebugTools::FrameProfiler::beginFrame(): expected end of frame", );
     #ifndef CORRADE_NO_ASSERT
@@ -177,7 +182,8 @@ UnsignedInt FrameProfiler::delayedCurrentData(UnsignedInt delay) const {
 }
 
 void FrameProfiler::endFrame() {
-    if(!_enabled) return;
+    if(!_enabled)
+        return;
 
     CORRADE_ASSERT(_beginFrameCalled, "DebugTools::FrameProfiler::endFrame(): expected begin of frame", );
     #ifndef CORRADE_NO_ASSERT
@@ -188,7 +194,7 @@ void FrameProfiler::endFrame() {
     if(++_measuredFrameCount <= _maxFrameCount)
         arrayAppend(_data, NoInit, _measurements.size());
 
-    /* Wrap up measurements for this frame  */
+    /* Wrap up measurements for this frame */
     for(std::size_t i = 0; i != _measurements.size(); ++i) {
         Measurement& measurement = _measurements[i];
         const UnsignedInt measurementDelay = Math::max(1u, measurement._delay);
@@ -383,10 +389,19 @@ void FrameProfiler::printStatisticsInternal(Debug& out) const {
 }
 
 Containers::String FrameProfiler::statistics() const {
-    std::ostringstream out;
-    Debug d{&out, Debug::Flag::NoNewlineAtTheEnd|Debug::Flag::DisableColors};
-    printStatisticsInternal(d);
-    return out.str();
+    Containers::String out;
+    /* While both GCC and Clang do the right thing here and call Debug
+       destructor before the String destructor, causing the printed contents to
+       be correctly flushed, MSVC doesn't, leading to the output being empty.
+       This only seems to be fixed with MSVC 2022 and /permissive-, without the
+       flag it's broken too. No idea what's going on, maybe it's some stupid
+       interaction of return value move elision and the other destructor or
+       whatever. Ugh. */
+    {
+        Debug d{&out, Debug::Flag::NoNewlineAtTheEnd|Debug::Flag::DisableColors};
+        printStatisticsInternal(d);
+    }
+    return out;
 }
 
 void FrameProfiler::printStatistics(const UnsignedInt frequency) const {
@@ -396,7 +411,8 @@ void FrameProfiler::printStatistics(const UnsignedInt frequency) const {
 }
 
 void FrameProfiler::printStatistics(Debug& out, const UnsignedInt frequency) const {
-    if(!isEnabled() || _measuredFrameCount % frequency != 0) return;
+    if(!isEnabled() || _measuredFrameCount % frequency != 0)
+        return;
 
     /* If on a TTY and we printed at least something already, scroll back up to
        overwrite previous output */
@@ -707,17 +723,15 @@ DebugTools::FrameProfilerGL::Value ConfigurationValue<DebugTools::FrameProfilerG
 Containers::String ConfigurationValue<DebugTools::FrameProfilerGL::Values>::toString(const DebugTools::FrameProfilerGL::Values value, ConfigurationValueFlags) {
     Containers::String out;
 
+    /* Create an array of strings where each is non-empty only if given bit is
+       set and then join them together to have just one allocation */
+    const char* names[Containers::arraySize(DebugTools::FrameProfilerGLValueNames)]{};
     for(std::size_t i = 0; i != Containers::arraySize(DebugTools::FrameProfilerGLValueNames); ++i) {
-        const auto bit = DebugTools::FrameProfilerGL::Value(1 << i);
-        if(value & bit) {
-            /** @todo ugh, one allocation per bit, fix when growable String is
-                a thing ... or maybe some "get set bits" utility and then call
-                join just once? */
-            out = " "_s.joinWithoutEmptyParts({out, DebugTools::FrameProfilerGLValueNames[i]});
-        }
+        if(value & DebugTools::FrameProfilerGL::Value(1 << i))
+            names[i] = DebugTools::FrameProfilerGLValueNames[i];
     }
 
-    return out;
+    return " "_s.joinWithoutEmptyParts(names);
 }
 
 DebugTools::FrameProfilerGL::Values ConfigurationValue<DebugTools::FrameProfilerGL::Values>::fromString(const Containers::StringView value, ConfigurationValueFlags) {

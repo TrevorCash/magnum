@@ -67,9 +67,9 @@ namespace Implementation {
 
 @m_keywords{Application}
 
-Application using the [GLFW](http://glfw.org) toolkit. Supports keyboard and
-mouse handling with support for changing cursor and mouse tracking and warping.
-Available on all platforms where GLFW is ported.
+Application using the [GLFW](https://www.glfw.org) toolkit. Supports keyboard
+and mouse handling with support for changing cursor and mouse tracking and
+warping. Available on all platforms where GLFW is ported.
 
 @m_class{m-block m-success}
 
@@ -100,9 +100,9 @@ See @ref cmake for more information.
 
 @section Platform-GlfwApplication-usage General usage
 
-This application library depends on [GLFW](http://glfw.org) 3.2 and newer and
-is built if `MAGNUM_WITH_GLFWAPPLICATION` is enabled when building Magnum. To use
-this library with CMake, request the `GlfwApplication` component of the
+This application library depends on [GLFW](https://www.glfw.org) 3.2 and newer
+and is built if `MAGNUM_WITH_GLFWAPPLICATION` is enabled when building Magnum.
+To use this library with CMake, request the `GlfwApplication` component of the
 `Magnum` package and link to the `Magnum::GlfwApplication` target:
 
 @code{.cmake}
@@ -176,6 +176,7 @@ class GlfwApplication {
         #endif
         class ExitEvent;
         class ViewportEvent;
+        class FocusEvent;
         class InputEvent;
         class KeyEvent;
         class PointerEvent;
@@ -381,10 +382,10 @@ class GlfwApplication {
          * @param configuration     Application configuration
          * @param glConfiguration   OpenGL context configuration
          *
-         * Must be called only if the context wasn't created by the constructor
-         * itself, i.e. when passing @ref NoCreate to it. Error message is
-         * printed and the program exits if the context cannot be created, see
-         * @ref tryCreate() for an alternative.
+         * Must be called if and only if the context wasn't created by the
+         * constructor itself, i.e. when passing @ref NoCreate to it. Error
+         * message is printed and the program exits if the context cannot be
+         * created, see @ref tryCreate() for an alternative.
          *
          * On desktop GL, if version is not specified in @p glConfiguration,
          * the application first tries to create core context (OpenGL 3.2+) and
@@ -638,6 +639,12 @@ class GlfwApplication {
          */
         virtual void viewportEvent(ViewportEvent& event);
 
+        /** @copydoc Sdl2Application::focusEvent() */
+        virtual void focusEvent(FocusEvent& event);
+
+        /** @copydoc Sdl2Application::blurEvent() */
+        virtual void blurEvent(FocusEvent& event);
+
         /** @copydoc Sdl2Application::drawEvent() */
         virtual void drawEvent() = 0;
 
@@ -649,11 +656,30 @@ class GlfwApplication {
 
         /** @{ @name Keyboard handling */
 
+    public:
+        /**
+         * @brief Whether a key is pressed
+         * @m_since_latest
+         *
+         * If a key is pressed, i.e. @ref keyPressEvent() with given @p key was
+         * fired but not a @ref keyReleaseEvent() yet, the function returns
+         * @cpp true @ce. For unknown @ref Key values returns @cpp false @ce.
+         *
+         * This function only queries immediate keyboard state at given point
+         * in time, which means that if a particular key got pressed and
+         * released again in between calls to this function, it will not be
+         * reported as pressed. To avoid losing key presses, prefer to get
+         * keyboard press and release events through @ref keyPressEvent() and
+         * @ref keyReleaseEvent() instead if possible.
+         */
+        bool isKeyPressed(Key key);
+
+    private:
         /**
          * @brief Key press event
          *
          * Called when a key is pressed. Default implementation does nothing.
-         * @see @ref platform-windowed-key-events
+         * @see @ref platform-windowed-key-events, @ref isKeyPressed()
          */
         virtual void keyPressEvent(KeyEvent& event);
 
@@ -661,7 +687,7 @@ class GlfwApplication {
          * @brief Key release event
          *
          * Called when a key is released. Default implementation does nothing.
-         * @see @ref platform-windowed-key-events
+         * @see @ref platform-windowed-key-events, @ref isKeyPressed()
          */
         virtual void keyReleaseEvent(KeyEvent& event);
 
@@ -899,6 +925,29 @@ class GlfwApplication {
          */
         void stopTextInput();
 
+        /**
+         * @brief Current clipboard text
+         * @m_since_latest
+         *
+         * The returned view is in UTF-8, is always
+         * @relativeref{Corrade,Containers::StringViewFlag::NullTerminated} and
+         * is only guaranteed to be valid until the next call to
+         * @ref clipboardText() or @ref setClipboardText(). If the clipboard is
+         * empty or contains non-text data (such as an image), the returned
+         * view is empty.
+         */
+        Containers::StringView clipboardText();
+
+        /**
+         * @brief Set current clipboard text
+         * @m_since_latest
+         *
+         * The @p text is expected to be in UTF-8. If it's not
+         * @relativeref{Corrade,Containers::StringViewFlag::NullTerminated}, a
+         * null-terminated copy is made before passing it to GLFW.
+         */
+        void setClipboardText(Containers::StringView text);
+
     private:
         /**
          * @brief Text input event
@@ -1061,7 +1110,8 @@ CORRADE_ENUMSET_OPERATORS(GlfwApplication::Modifiers)
 @brief Key
 @m_since_latest
 
-@see @ref KeyEvent::key(), @ref platform-windowed-key-events
+@see @ref KeyEvent::key(), @ref isKeyPressed(), @ref keyToScanCode(),
+    @ref platform-windowed-key-events
 */
 enum class GlfwApplication::Key: Int {
     Unknown = GLFW_KEY_UNKNOWN,         /**< Unknown key */
@@ -1602,7 +1652,7 @@ class GlfwApplication::GLConfiguration: public GL::Context::Configuration {
 
         /* Overloads to remove WTF-factor from method chaining order */
         #ifndef DOXYGEN_GENERATING_OUTPUT
-        MAGNUM_GL_CONTEXT_CONFIGURATION_SUBCLASS_IMPLEMENTATION(GLConfiguration)
+        _MAGNUM_GL_CONTEXT_CONFIGURATION_SUBCLASS_IMPLEMENTATION(GLConfiguration)
         #endif
 
     private:
@@ -2090,6 +2140,32 @@ class GlfwApplication::ViewportEvent {
         const Vector2i _framebufferSize;
         #endif
         const Vector2 _dpiScaling;
+};
+
+/**
+@brief Window focus and blur event
+@m_since_latest
+
+@see @ref focusEvent(), @ref blurEvent()
+*/
+class GlfwApplication::FocusEvent {
+    public:
+        /** @brief Copying is not allowed */
+        FocusEvent(const FocusEvent&) = delete;
+
+        /** @brief Moving is not allowed */
+        FocusEvent(FocusEvent&&) = delete;
+
+        /** @brief Copying is not allowed */
+        FocusEvent& operator=(const FocusEvent&) = delete;
+
+        /** @brief Moving is not allowed */
+        FocusEvent& operator=(FocusEvent&&) = delete;
+
+    private:
+        friend GlfwApplication;
+
+        explicit FocusEvent() = default;
 };
 
 /**

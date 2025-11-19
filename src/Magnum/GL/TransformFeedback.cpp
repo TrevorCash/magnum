@@ -132,7 +132,8 @@ void TransformFeedback::createImplementationDSA(TransformFeedback& self) {
 
 TransformFeedback::~TransformFeedback() {
     /* Moved out or not deleting on destruction, nothing to do */
-    if(!_id || !(_flags & ObjectFlag::DeleteOnDestruction)) return;
+    if(!_id || !(_flags & ObjectFlag::DeleteOnDestruction))
+        return;
 
     /* If bound, remove itself from state */
     GLuint& binding = Context::current().state().transformFeedback.binding;
@@ -145,7 +146,8 @@ void TransformFeedback::bindInternal() {
     GLuint& bound = Context::current().state().transformFeedback.binding;
 
     /* Already bound, nothing to do */
-    if(bound == _id) return;
+    if(bound == _id)
+        return;
 
     /* Bind the transform feedback otherwise, which will also finally create it */
     bound = _id;
@@ -153,16 +155,29 @@ void TransformFeedback::bindInternal() {
     glBindTransformFeedback(GL_TRANSFORM_FEEDBACK, _id);
 }
 
+#ifndef MAGNUM_TARGET_WEBGL
 inline void TransformFeedback::createIfNotAlready() {
-    if(_flags & ObjectFlag::Created) return;
+    if(_flags & ObjectFlag::Created)
+        return;
 
     /* glGen*() does not create the object, just reserves the name. Some
        commands (such as glObjectLabel()) operate with IDs directly and they
        require the object to be created. Binding the transform feedback finally
        creates it. Also all EXT DSA functions implicitly create it. */
     bindInternal();
-    CORRADE_INTERNAL_ASSERT(_flags & ObjectFlag::Created);
+
+    /* In some cases, such as when this function is called on a object created
+       using wrap(), ObjectFlag::Created might not be set but bindInternal()
+       above was a no-op as the object was already bound somewhere. In that
+       case assume that, since it's bound, it's already created, and we just
+       didn't know. See the wrapCreateIfNotAlready() test for a repro case.
+
+       Note that the branch is done this way instead of an unconditional |= to
+       make code coverage report that this codepath is indeed tested. */
+    if(!(_flags >= ObjectFlag::Created))
+        _flags |= ObjectFlag::Created;
 }
+#endif
 
 #ifndef MAGNUM_TARGET_WEBGL
 Containers::String TransformFeedback::label() {

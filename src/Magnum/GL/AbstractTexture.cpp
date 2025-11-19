@@ -44,6 +44,7 @@
 #ifndef MAGNUM_TARGET_WEBGL
 #include "Magnum/GL/Implementation/DebugState.h"
 #endif
+#include "Magnum/GL/Implementation/imageProperties.h"
 #include "Magnum/GL/Implementation/RendererState.h"
 #include "Magnum/GL/Implementation/State.h"
 #include "Magnum/GL/Implementation/TextureState.h"
@@ -121,7 +122,8 @@ void AbstractTexture::unbind(const Int textureUnit) {
     Implementation::TextureState& textureState = Context::current().state().texture;
 
     /* If given texture unit is already unbound, nothing to do */
-    if(textureState.bindings[textureUnit].second() == 0) return;
+    if(textureState.bindings[textureUnit].second() == 0)
+        return;
 
     /* Unbind the texture, reset state tracker */
     Context::current().state().texture.unbindImplementation(textureUnit);
@@ -232,7 +234,8 @@ void AbstractTexture::createImplementationDSA(AbstractTexture& self) {
 
 AbstractTexture::~AbstractTexture() {
     /* Moved out or not deleting on destruction, nothing to do */
-    if(!_id || !(_flags & ObjectFlag::DeleteOnDestruction)) return;
+    if(!_id || !(_flags & ObjectFlag::DeleteOnDestruction))
+        return;
 
     /* Remove all bindings */
     for(auto& binding: Context::current().state().texture.bindings) {
@@ -251,16 +254,29 @@ AbstractTexture::~AbstractTexture() {
     glDeleteTextures(1, &_id);
 }
 
+#ifndef MAGNUM_TARGET_WEBGL
 void AbstractTexture::createIfNotAlready() {
-    if(_flags & ObjectFlag::Created) return;
+    if(_flags & ObjectFlag::Created)
+        return;
 
     /* glGen*() does not create the object, just reserves the name. Some
        commands (such as glBindTextures() or glObjectLabel()) operate with IDs
        directly and they require the object to be created. Binding the texture
        to desired target finally creates it. */
     bindInternal();
-    CORRADE_INTERNAL_ASSERT(_flags & ObjectFlag::Created);
+
+    /* In some cases, such as when this function is called on a object created
+       using wrap(), ObjectFlag::Created might not be set but bindInternal()
+       above was a no-op as the object was already bound somewhere. In that
+       case assume that, since it's bound, it's already created, and we just
+       didn't know. See the wrapCreateIfNotAlready() test for a repro case.
+
+       Note that the branch is done this way instead of an unconditional |= to
+       make code coverage report that this codepath is indeed tested. */
+    if(!(_flags >= ObjectFlag::Created))
+        _flags |= ObjectFlag::Created;
 }
+#endif
 
 #ifndef MAGNUM_TARGET_WEBGL
 Containers::String AbstractTexture::label() {
@@ -280,7 +296,8 @@ void AbstractTexture::unbindImage(const Int imageUnit) {
     Implementation::TextureState& textureState = Context::current().state().texture;
 
     /* If already unbound in given image unit, nothing to do */
-    if(textureState.imageBindings[imageUnit].id == 0) return;
+    if(textureState.imageBindings[imageUnit].id == 0)
+        return;
 
     /* Update state tracker, bind the texture to the unit */
     textureState.imageBindings[imageUnit].id = 0;
@@ -330,7 +347,8 @@ void AbstractTexture::bindImageInternal(const Int imageUnit, const Int level, co
     const Implementation::TextureState::ImageBinding state{_id, level, layered, layer, GLenum(access)};
 
     /* If already bound in given texture unit, nothing to do */
-    if(textureState.imageBindings[imageUnit] == state) return;
+    if(textureState.imageBindings[imageUnit] == state)
+        return;
 
     /* Update state tracker, bind the texture to the unit */
     textureState.imageBindings[imageUnit] = state;
@@ -342,11 +360,16 @@ void AbstractTexture::bind(Int textureUnit) {
     Implementation::TextureState& textureState = Context::current().state().texture;
 
     /* If already bound in given texture unit, nothing to do */
-    if(textureState.bindings[textureUnit].second() == _id) return;
+    if(textureState.bindings[textureUnit].second() == _id)
+        return;
 
-    /* Update state tracker, bind the texture to the unit */
-    textureState.bindings[textureUnit] = {_target, _id};
+    /* Bind the texture to the unit, *then* update the state tracker. The order
+       is important, as if bindImplementationMulti() is used, it calls into
+       createIfNotAlready() which then, if the state tracker would be already
+       updated, would see that the texture is bound already, and thus wouldn't
+       bind it at all, never actually creating it. */
     textureState.bindImplementation(*this, textureUnit);
+    textureState.bindings[textureUnit] = {_target, _id};
 }
 
 void AbstractTexture::bindImplementationDefault(AbstractTexture& self, GLint textureUnit) {
@@ -363,6 +386,10 @@ void AbstractTexture::bindImplementationDefault(AbstractTexture& self, GLint tex
 
 #ifndef MAGNUM_TARGET_GLES
 void AbstractTexture::bindImplementationMulti(AbstractTexture& self, GLint textureUnit) {
+    /* ARB_multi_bind doesn't create the texture inside glBindImageTextures()
+       because it doesn't know what for what target it should be created (a 2D
+       texture, a cubemap, ...). So we need to ensure it's created first, which
+       is either implicitly if using ARB_DSA or by calling glBindTexture(). */
     self.createIfNotAlready();
     glBindTextures(textureUnit, 1, &self._id);
 }
@@ -554,11 +581,12 @@ void AbstractTexture::bindInternal() {
         glActiveTexture(GL_TEXTURE0 + (textureState.currentTextureUnit = internalTextureUnit));
 
     /* If already bound in given texture unit, nothing to do */
-    if(textureState.bindings[internalTextureUnit].second() == _id) return;
+    if(textureState.bindings[internalTextureUnit].second() == _id)
+        return;
 
     /* Update state tracker, bind the texture to the unit. Not directly calling
        glBindTexture() here because we may need to include various
-       platform-specific workarounds (Apple, Intel Windpws), also can't just
+       platform-specific workarounds (Apple, Intel Windows), also can't just
        reuse textureState.bindImplementation as we *need* to call
        glBindTexture() in order to create it and have ObjectFlag::Created set
        (which is then asserted in createIfNotAlready()) */
@@ -1793,18 +1821,23 @@ template void MAGNUM_GL_EXPORT AbstractTexture::image<3>(GLint, BufferImage<3>&,
 template<UnsignedInt dimensions> void AbstractTexture::compressedImage(const GLint level, CompressedImage<dimensions>& image, const ImageFlags<dimensions> flags) {
     const Math::Vector<dimensions, Int> size = DataHelper<dimensions>::imageSize(*this, level);
 
-    /* If the user-provided pixel storage doesn't tell us all properties about
-       the compression, we need to ask GL for it */
-    std::size_t dataSize;
-    if(!image.storage().compressedBlockSize().product() || !image.storage().compressedBlockDataSize()) {
-        GLint textureDataSize;
-        Context::current().state().texture.getLevelParameterivImplementation(*this, level, GL_TEXTURE_COMPRESSED_IMAGE_SIZE, &textureDataSize);
-        dataSize = textureDataSize;
-    } else dataSize = Magnum::Implementation::compressedImageDataSizeFor(image, size);
+    /* Get internal texture format, determine its properties (compressed
+       GL::TextureFormat values are same as GL::CompressedPixelFormat) and
+       calculate data size for those. Yes, if the format is unknown to Magnum,
+       this will blow up. But that's likely a very rare scenario that isn't
+       worth implementing (and is rather impossible to test), and the user can
+       always query into a view with block properties specified in that case.
 
-    /* Internal texture format */
-    GLint format;
+       The format is zero-init to have it deterministically assert inside
+       compressedPixelFormatBlockSize() if the drivers are extra shitty and
+       don't implement this query (Intel Windows drivers, I'm talking about
+       you), otherwise it could give back a value that could randomly work, or
+       cause OOMs, crashes and such. */
+    GLint format{};
     Context::current().state().texture.getLevelParameterivImplementation(*this, level, GL_TEXTURE_INTERNAL_FORMAT, &format);
+    const Vector3i blockSize = compressedPixelFormatBlockSize(CompressedPixelFormat(format));
+    const UnsignedInt blockDataSize = compressedPixelFormatBlockDataSize(CompressedPixelFormat(format));
+    const std::size_t dataSize = Magnum::Implementation::compressedImageDataSizeFor(image.storage(), blockSize, blockDataSize, size);
 
     /* Reallocate only if needed */
     Containers::Array<char> data{image.release()};
@@ -1812,9 +1845,9 @@ template<UnsignedInt dimensions> void AbstractTexture::compressedImage(const GLi
         data = Containers::Array<char>{dataSize};
 
     Buffer::unbindInternal(Buffer::TargetHint::PixelPack);
-    Context::current().state().renderer.applyPixelStoragePack(image.storage());
+    Context::current().state().renderer.applyCompressedPixelStoragePack(image.storage(), blockSize, blockDataSize);
     Context::current().state().texture.getCompressedImageImplementation(*this, level, data.size(), data);
-    image = CompressedImage<dimensions>{image.storage(), CompressedPixelFormat(format), size, Utility::move(data), flags};
+    image = CompressedImage<dimensions>{image.storage(), UnsignedInt(format), blockSize, blockDataSize, size, Utility::move(data), flags};
 }
 
 template void MAGNUM_GL_EXPORT AbstractTexture::compressedImage<1>(GLint, CompressedImage<1>&, ImageFlags1D);
@@ -1830,28 +1863,21 @@ template<UnsignedInt dimensions> void AbstractTexture::compressedImage(const GLi
     CORRADE_ASSERT(image.size() == size,
         "GL::AbstractTexture::compressedImage(): expected image view size" << size << "but got" << image.size(), );
 
-    /* If the user-provided pixel storage doesn't tell us all properties about
-       the compression, we need to ask GL for it */
-    std::size_t dataSize;
-    if(!image.storage().compressedBlockSize().product() || !image.storage().compressedBlockDataSize()) {
-        GLint textureDataSize;
-        Context::current().state().texture.getLevelParameterivImplementation(*this, level, GL_TEXTURE_COMPRESSED_IMAGE_SIZE, &textureDataSize);
-        dataSize = textureDataSize;
-    } else dataSize = Magnum::Implementation::compressedImageDataSizeFor(image, size);
-
-    CORRADE_ASSERT(image.data().size() == dataSize,
-        "GL::AbstractTexture::compressedImage(): expected image view data size" << dataSize << "bytes but got" << image.data().size(), );
-
-    /* Internal texture format */
-    GLint format;
-    Context::current().state().texture.getLevelParameterivImplementation(*this, level, GL_TEXTURE_INTERNAL_FORMAT, &format);
-
-    CORRADE_ASSERT(compressedPixelFormat(image.format()) == CompressedPixelFormat(format),
-        "GL::AbstractTexture::compressedImage(): expected image view format" << CompressedPixelFormat(format) << "but got" << compressedPixelFormat(image.format()), );
+    /* Check that the internal texture format matches (compressed
+       GL::TextureFormat values are same as GL::CompressedPixelFormat).
+       Zero-init to avoid a non-deterministic message in the assert below if
+       the drivers are extra shitty and don't implement this query (Intel
+       Windows drivers, I'm talking about you). */
+    {
+        GLint format{};
+        Context::current().state().texture.getLevelParameterivImplementation(*this, level, GL_TEXTURE_INTERNAL_FORMAT, &format);
+        CORRADE_ASSERT(compressedPixelFormat(image.format()) == CompressedPixelFormat(format),
+            "GL::AbstractTexture::compressedImage(): expected image view format" << CompressedPixelFormat(format) << "but got" << compressedPixelFormat(image.format()), );
+    }
     #endif
 
     Buffer::unbindInternal(Buffer::TargetHint::PixelPack);
-    Context::current().state().renderer.applyPixelStoragePack(image.storage());
+    Context::current().state().renderer.applyCompressedPixelStoragePack(image);
     Context::current().state().texture.getCompressedImageImplementation(*this, level, image.data().size(), image.data());
 }
 
@@ -1862,27 +1888,36 @@ template void MAGNUM_GL_EXPORT AbstractTexture::compressedImage<3>(GLint, const 
 template<UnsignedInt dimensions> void AbstractTexture::compressedImage(const GLint level, CompressedBufferImage<dimensions>& image, BufferUsage usage) {
     const Math::Vector<dimensions, Int> size = DataHelper<dimensions>::imageSize(*this, level);
 
-    /* If the user-provided pixel storage doesn't tell us all properties about
-       the compression, we need to ask GL for it */
-    std::size_t dataSize;
-    if(!image.storage().compressedBlockSize().product() || !image.storage().compressedBlockDataSize()) {
-        GLint textureDataSize;
-        Context::current().state().texture.getLevelParameterivImplementation(*this, level, GL_TEXTURE_COMPRESSED_IMAGE_SIZE, &textureDataSize);
-        dataSize = textureDataSize;
-    } else dataSize = Magnum::Implementation::compressedImageDataSizeFor(image, size);
+    /* Get internal texture format, determine its properties (compressed
+       GL::TextureFormat values are same as GL::CompressedPixelFormat) and
+       calculate data size for those. Yes, if the format is unknown to Magnum,
+       this will blow up. But that's likely a very rare scenario that isn't
+       worth implementing (and is rather impossible to test), and the user can
+       always query into a view with block properties specified in that case.
 
-    /* Internal texture format */
-    GLint format;
+       The format is zero-init to have it deterministically assert inside
+       compressedPixelFormatBlockSize() if the drivers are extra shitty and
+       don't implement this query (Intel Windows drivers, I'm talking about
+       you), otherwise it could give back a value that could randomly work, or
+       cause OOMs, crashes and such. */
+    GLint format{};
     Context::current().state().texture.getLevelParameterivImplementation(*this, level, GL_TEXTURE_INTERNAL_FORMAT, &format);
+    const Vector3i blockSize = compressedPixelFormatBlockSize(CompressedPixelFormat(format));
+    const UnsignedInt blockDataSize = compressedPixelFormatBlockDataSize(CompressedPixelFormat(format));
+    const std::size_t dataSize = Magnum::Implementation::compressedImageDataSizeFor(image.storage(), blockSize, blockDataSize, size);
 
     /* Reallocate only if needed */
     if(image.dataSize() < dataSize)
         image.setData(image.storage(), CompressedPixelFormat(format), size, {nullptr, dataSize}, usage);
     else
         image.setData(image.storage(), CompressedPixelFormat(format), size, nullptr, usage);
+    /* The setData() call above updates the block properties, so just verify
+       they're the same as the ones used here as the ones from the umage get
+       used in applyCompressedPixelStoragePack() below */
+    CORRADE_INTERNAL_ASSERT(blockSize == image.blockSize() && blockDataSize == image.blockDataSize());
 
     image.buffer().bindInternal(Buffer::TargetHint::PixelPack);
-    Context::current().state().renderer.applyPixelStoragePack(image.storage());
+    Context::current().state().renderer.applyCompressedPixelStoragePack(image);
     Context::current().state().texture.getCompressedImageImplementation(*this, level, dataSize, nullptr);
 }
 
@@ -1954,18 +1989,6 @@ template void MAGNUM_GL_EXPORT AbstractTexture::subImage<1>(GLint, const Range1D
 template void MAGNUM_GL_EXPORT AbstractTexture::subImage<2>(GLint, const Range2Di&, BufferImage<2>&, BufferUsage);
 template void MAGNUM_GL_EXPORT AbstractTexture::subImage<3>(GLint, const Range3Di&, BufferImage<3>&, BufferUsage);
 
-template<UnsignedInt dimensions> std::size_t AbstractTexture::compressedSubImageSize(TextureFormat format, const Math::Vector<dimensions, Int>& size) {
-    /* Amount of blocks in given range (rounded up) multiplied by block
-       data size. The user is responsible for proper block-aligned size. */
-    const Math::Vector<dimensions, Int> blockSize = DataHelper<dimensions>::compressedBlockSize(_target, format);
-    return ((size + blockSize - Math::Vector<dimensions, Int>{1})/blockSize).product()*
-        compressedBlockDataSize(_target, format);
-}
-
-template std::size_t MAGNUM_GL_EXPORT AbstractTexture::compressedSubImageSize<1>(TextureFormat format, const Math::Vector<1, Int>& size);
-template std::size_t MAGNUM_GL_EXPORT AbstractTexture::compressedSubImageSize<2>(TextureFormat format, const Math::Vector<2, Int>& size);
-template std::size_t MAGNUM_GL_EXPORT AbstractTexture::compressedSubImageSize<3>(TextureFormat format, const Math::Vector<3, Int>& size);
-
 template<UnsignedInt dimensions> void AbstractTexture::compressedSubImage(const GLint level, const RangeTypeFor<dimensions, Int>& range, CompressedImage<dimensions>& image, const ImageFlags<dimensions> flags) {
     /* Explicitly create if not already because the texture might have been
        created w/ the DSA extension disabled but below a DSA API is used */
@@ -1975,17 +1998,23 @@ template<UnsignedInt dimensions> void AbstractTexture::compressedSubImage(const 
     const Vector3i paddedOffset = Vector3i::pad<dimensions>(range.min());
     const Vector3i paddedSize = Vector3i::pad(size, 1);
 
-    /* Internal texture format */
-    GLint format;
-    Context::current().state().texture.getLevelParameterivImplementation(*this, level, GL_TEXTURE_INTERNAL_FORMAT, &format);
+    /* Get internal texture format, determine its properties (compressed
+       GL::TextureFormat values are same as GL::CompressedPixelFormat) and
+       calculate data size for those. Yes, if the format is unknown to Magnum,
+       this will blow up. But that's likely a very rare scenario that isn't
+       worth implementing (and is rather impossible to test), and the user can
+       always query into a view with block properties specified in that case.
 
-    /* Calculate compressed subimage size. If the user-provided pixel storage
-       doesn't tell us all properties about the compression, we need to ask GL
-       for it. That requires GL_ARB_internalformat_query2. */
-    std::size_t dataSize;
-    if(!image.storage().compressedBlockSize().product() || !image.storage().compressedBlockDataSize())
-        dataSize = compressedSubImageSize<dimensions>(TextureFormat(format), size);
-    else dataSize = Magnum::Implementation::compressedImageDataSizeFor(image, size);
+       The format is zero-init to have it deterministically assert inside
+       compressedPixelFormatBlockSize() if the drivers are extra shitty and
+       don't implement this query (Intel Windows drivers, I'm talking about
+       you), otherwise it could give back a value that could randomly work, or
+       cause OOMs, crashes and such. */
+    GLint format{};
+    Context::current().state().texture.getLevelParameterivImplementation(*this, level, GL_TEXTURE_INTERNAL_FORMAT, &format);
+    const Vector3i blockSize = compressedPixelFormatBlockSize(CompressedPixelFormat(format));
+    const UnsignedInt blockDataSize = compressedPixelFormatBlockDataSize(CompressedPixelFormat(format));
+    const std::size_t dataSize = Magnum::Implementation::compressedImageDataSizeFor(image.storage(), blockSize, blockDataSize, size);
 
     /* Reallocate only if needed */
     Containers::Array<char> data{image.release()};
@@ -1993,7 +2022,7 @@ template<UnsignedInt dimensions> void AbstractTexture::compressedSubImage(const 
         data = Containers::Array<char>{dataSize};
 
     Buffer::unbindInternal(Buffer::TargetHint::PixelPack);
-    Context::current().state().renderer.applyPixelStoragePack(image.storage());
+    Context::current().state().renderer.applyCompressedPixelStoragePack(image.storage(), blockSize, blockDataSize);
     glGetCompressedTextureSubImage(_id, level, paddedOffset.x(), paddedOffset.y(), paddedOffset.z(), paddedSize.x(), paddedSize.y(), paddedSize.z(), data.size(), data);
     image = CompressedImage<dimensions>{CompressedPixelFormat(format), size, Utility::move(data), flags};
 }
@@ -2012,33 +2041,26 @@ template<UnsignedInt dimensions> void AbstractTexture::compressedSubImage(const 
        created w/ the DSA extension disabled but below a DSA API is used */
     createIfNotAlready();
 
-    const Math::Vector<dimensions, Int> size = range.size();
-
     #ifndef CORRADE_NO_ASSERT
-    /* Internal texture format */
-    GLint format;
-    Context::current().state().texture.getLevelParameterivImplementation(*this, level, GL_TEXTURE_INTERNAL_FORMAT, &format);
+    /* Check that the internal texture format matches (compressed
+       GL::TextureFormat values are same as GL::CompressedPixelFormat).
+       Zero-init to avoid a non-deterministic message in the assert below if
+       the drivers are extra shitty and don't implement this query (Intel
+       Windows drivers, I'm talking about you). */
+    {
+        GLint format{};
+        Context::current().state().texture.getLevelParameterivImplementation(*this, level, GL_TEXTURE_INTERNAL_FORMAT, &format);
 
-    CORRADE_ASSERT(compressedPixelFormat(image.format()) == CompressedPixelFormat(format),
-        "GL::AbstractTexture::compressedSubImage(): expected image view format" << CompressedPixelFormat(format) << "but got" << compressedPixelFormat(image.format()), );
-
-    /* Calculate compressed subimage size. If the user-provided pixel storage
-       doesn't tell us all properties about the compression, we need to ask GL
-       for it. That requires GL_ARB_internalformat_query2. */
-    std::size_t dataSize;
-    if(!image.storage().compressedBlockSize().product() || !image.storage().compressedBlockDataSize())
-        dataSize = compressedSubImageSize<dimensions>(TextureFormat(format), size);
-    else dataSize = Magnum::Implementation::compressedImageDataSizeFor(image, size);
-
-    CORRADE_ASSERT(image.data().size() == dataSize,
-        "GL::AbstractTexture::compressedSubImage(): expected image view data size" << dataSize << "bytes but got" << image.data().size(), );
+        CORRADE_ASSERT(compressedPixelFormat(image.format()) == CompressedPixelFormat(format),
+            "GL::AbstractTexture::compressedSubImage(): expected image view format" << CompressedPixelFormat(format) << "but got" << compressedPixelFormat(image.format()), );
+    }
     #endif
 
     const Vector3i paddedOffset = Vector3i::pad<dimensions>(range.min());
-    const Vector3i paddedSize = Vector3i::pad(size, 1);
+    const Vector3i paddedSize = Vector3i::pad<dimensions>(range.size(), 1);
 
     Buffer::unbindInternal(Buffer::TargetHint::PixelPack);
-    Context::current().state().renderer.applyPixelStoragePack(image.storage());
+    Context::current().state().renderer.applyCompressedPixelStoragePack(image);
     glGetCompressedTextureSubImage(_id, level, paddedOffset.x(), paddedOffset.y(), paddedOffset.z(), paddedSize.x(), paddedSize.y(), paddedSize.z(), image.data().size(), image.data());
 }
 
@@ -2055,26 +2077,36 @@ template<UnsignedInt dimensions> void AbstractTexture::compressedSubImage(const 
     const Vector3i paddedOffset = Vector3i::pad<dimensions>(range.min());
     const Vector3i paddedSize = Vector3i::pad(size, 1);
 
-    /* Internal texture format */
-    GLint format;
-    Context::current().state().texture.getLevelParameterivImplementation(*this, level, GL_TEXTURE_INTERNAL_FORMAT, &format);
+    /* Get internal texture format, determine its properties (compressed
+       GL::TextureFormat values are same as GL::CompressedPixelFormat) and
+       calculate data size for those. Yes, if the format is unknown to Magnum,
+       this will blow up. But that's likely a very rare scenario that isn't
+       worth implementing (and is rather impossible to test), and the user can
+       always query into a view with block properties specified in that case.
 
-    /* Calculate compressed subimage size. If the user-provided pixel storage
-       doesn't tell us all properties about the compression, we need to ask GL
-       for it. That requires GL_ARB_internalformat_query2. */
-    std::size_t dataSize;
-    if(!image.storage().compressedBlockSize().product() || !image.storage().compressedBlockDataSize())
-        dataSize = compressedSubImageSize<dimensions>(TextureFormat(format), size);
-    else dataSize = Magnum::Implementation::compressedImageDataSizeFor(image, size);
+       The format is zero-init to have it deterministically assert inside
+       compressedPixelFormatBlockSize() if the drivers are extra shitty and
+       don't implement this query (Intel Windows drivers, I'm talking about
+       you), otherwise it could give back a value that could randomly work, or
+       cause OOMs, crashes and such. */
+    GLint format{};
+    Context::current().state().texture.getLevelParameterivImplementation(*this, level, GL_TEXTURE_INTERNAL_FORMAT, &format);
+    const Vector3i blockSize = compressedPixelFormatBlockSize(CompressedPixelFormat(format));
+    const UnsignedInt blockDataSize = compressedPixelFormatBlockDataSize(CompressedPixelFormat(format));
+    const std::size_t dataSize = Magnum::Implementation::compressedImageDataSizeFor(image.storage(), blockSize, blockDataSize, size);
 
     /* Reallocate only if needed */
     if(image.dataSize() < dataSize)
         image.setData(image.storage(), CompressedPixelFormat(format), size, {nullptr, dataSize}, usage);
     else
         image.setData(image.storage(), CompressedPixelFormat(format), size, nullptr, usage);
+    /* The setData() call above updates the block properties, so just verify
+       they're the same as the ones used here as the ones from the umage get
+       used in applyCompressedPixelStoragePack() below */
+    CORRADE_INTERNAL_ASSERT(blockSize == image.blockSize() && blockDataSize == image.blockDataSize());
 
     image.buffer().bindInternal(Buffer::TargetHint::PixelPack);
-    Context::current().state().renderer.applyPixelStoragePack(image.storage());
+    Context::current().state().renderer.applyCompressedPixelStoragePack(image);
     glGetCompressedTextureSubImage(_id, level, paddedOffset.x(), paddedOffset.y(), paddedOffset.z(), paddedSize.x(), paddedSize.y(), paddedSize.z(), dataSize, nullptr);
 }
 
@@ -2171,9 +2203,9 @@ void AbstractTexture::DataHelper<1>::setImage(AbstractTexture& texture, const GL
 
 void AbstractTexture::DataHelper<1>::setCompressedImage(AbstractTexture& texture, const GLint level, const CompressedImageView1D& image) {
     Buffer::unbindInternal(Buffer::TargetHint::PixelUnpack);
-    Context::current().state().renderer.applyPixelStorageUnpack(image.storage());
+    Context::current().state().renderer.applyCompressedPixelStorageUnpack(image);
     texture.bindInternal();
-    glCompressedTexImage1D(texture._target, level, GLenum(compressedPixelFormat(image.format())), image.size()[0], 0, Magnum::Implementation::occupiedCompressedImageDataSize(image, image.data().size()), image.data());
+    glCompressedTexImage1D(texture._target, level, GLenum(compressedPixelFormat(image.format())), image.size()[0], 0, Implementation::occupiedCompressedImageDataSize(image), image.data());
 }
 
 void AbstractTexture::DataHelper<1>::setImage(AbstractTexture& texture, const GLint level, const TextureFormat internalFormat, BufferImage1D& image) {
@@ -2185,9 +2217,9 @@ void AbstractTexture::DataHelper<1>::setImage(AbstractTexture& texture, const GL
 
 void AbstractTexture::DataHelper<1>::setCompressedImage(AbstractTexture& texture, const GLint level, CompressedBufferImage1D& image) {
     image.buffer().bindInternal(Buffer::TargetHint::PixelUnpack);
-    Context::current().state().renderer.applyPixelStorageUnpack(image.storage());
+    Context::current().state().renderer.applyCompressedPixelStorageUnpack(image);
     texture.bindInternal();
-    glCompressedTexImage1D(texture._target, level, GLenum(image.format()), image.size()[0], 0, Magnum::Implementation::occupiedCompressedImageDataSize(image, image.dataSize()), nullptr);
+    glCompressedTexImage1D(texture._target, level, GLenum(image.format()), image.size()[0], 0, Implementation::occupiedCompressedImageDataSize(image), nullptr);
 }
 
 void AbstractTexture::DataHelper<1>::setSubImage(AbstractTexture& texture, const GLint level, const Math::Vector<1, GLint>& offset, const ImageView1D& image) {
@@ -2198,8 +2230,8 @@ void AbstractTexture::DataHelper<1>::setSubImage(AbstractTexture& texture, const
 
 void AbstractTexture::DataHelper<1>::setCompressedSubImage(AbstractTexture& texture, const GLint level, const Math::Vector<1, GLint>& offset, const CompressedImageView1D& image) {
     Buffer::unbindInternal(Buffer::TargetHint::PixelUnpack);
-    Context::current().state().renderer.applyPixelStorageUnpack(image.storage());
-    Context::current().state().texture.compressedSubImage1DImplementation(texture, level, offset, image.size(), compressedPixelFormat(image.format()), image.data(), Magnum::Implementation::occupiedCompressedImageDataSize(image, image.data().size()));
+    Context::current().state().renderer.applyCompressedPixelStorageUnpack(image);
+    Context::current().state().texture.compressedSubImage1DImplementation(texture, level, offset, image.size(), compressedPixelFormat(image.format()), image.data(), Implementation::occupiedCompressedImageDataSize(image));
 }
 
 void AbstractTexture::DataHelper<1>::setSubImage(AbstractTexture& texture, const GLint level, const Math::Vector<1, GLint>& offset, BufferImage1D& image) {
@@ -2210,8 +2242,8 @@ void AbstractTexture::DataHelper<1>::setSubImage(AbstractTexture& texture, const
 
 void AbstractTexture::DataHelper<1>::setCompressedSubImage(AbstractTexture& texture, const GLint level, const Math::Vector<1, GLint>& offset, CompressedBufferImage1D& image) {
     image.buffer().bindInternal(Buffer::TargetHint::PixelUnpack);
-    Context::current().state().renderer.applyPixelStorageUnpack(image.storage());
-    Context::current().state().texture.compressedSubImage1DImplementation(texture, level, offset, image.size(), image.format(), nullptr, Magnum::Implementation::occupiedCompressedImageDataSize(image, image.dataSize()));
+    Context::current().state().renderer.applyCompressedPixelStorageUnpack(image);
+    Context::current().state().texture.compressedSubImage1DImplementation(texture, level, offset, image.size(), image.format(), nullptr, Implementation::occupiedCompressedImageDataSize(image));
 }
 #endif
 
@@ -2231,9 +2263,9 @@ void AbstractTexture::DataHelper<2>::setCompressedImage(AbstractTexture& texture
     #ifndef MAGNUM_TARGET_GLES2
     Buffer::unbindInternal(Buffer::TargetHint::PixelUnpack);
     #endif
-    Context::current().state().renderer.applyPixelStorageUnpack(image.storage());
+    Context::current().state().renderer.applyCompressedPixelStorageUnpack(image);
     texture.bindInternal();
-    glCompressedTexImage2D(target, level, GLenum(compressedPixelFormat(image.format())), image.size().x(), image.size().y(), 0, Magnum::Implementation::occupiedCompressedImageDataSize(image, image.data().size()), image.data());
+    glCompressedTexImage2D(target, level, GLenum(compressedPixelFormat(image.format())), image.size().x(), image.size().y(), 0, Implementation::occupiedCompressedImageDataSize(image), image.data());
 }
 
 #ifndef MAGNUM_TARGET_GLES2
@@ -2246,9 +2278,9 @@ void AbstractTexture::DataHelper<2>::setImage(AbstractTexture& texture, const GL
 
 void AbstractTexture::DataHelper<2>::setCompressedImage(AbstractTexture& texture, const GLenum target, const GLint level, CompressedBufferImage2D& image) {
     image.buffer().bindInternal(Buffer::TargetHint::PixelUnpack);
-    Context::current().state().renderer.applyPixelStorageUnpack(image.storage());
+    Context::current().state().renderer.applyCompressedPixelStorageUnpack(image);
     texture.bindInternal();
-    glCompressedTexImage2D(target, level, GLenum(image.format()), image.size().x(), image.size().y(), 0, Magnum::Implementation::occupiedCompressedImageDataSize(image, image.dataSize()), nullptr);
+    glCompressedTexImage2D(target, level, GLenum(image.format()), image.size().x(), image.size().y(), 0, Implementation::occupiedCompressedImageDataSize(image), nullptr);
 }
 #endif
 
@@ -2268,8 +2300,8 @@ void AbstractTexture::DataHelper<2>::setCompressedSubImage(AbstractTexture& text
     #ifndef MAGNUM_TARGET_GLES2
     Buffer::unbindInternal(Buffer::TargetHint::PixelUnpack);
     #endif
-    Context::current().state().renderer.applyPixelStorageUnpack(image.storage());
-    Context::current().state().texture.compressedSubImage2DImplementation(texture, level, offset, image.size(), compressedPixelFormat(image.format()), image.data(), Magnum::Implementation::occupiedCompressedImageDataSize(image, image.data().size()));
+    Context::current().state().renderer.applyCompressedPixelStorageUnpack(image);
+    Context::current().state().texture.compressedSubImage2DImplementation(texture, level, offset, image.size(), compressedPixelFormat(image.format()), image.data(), Implementation::occupiedCompressedImageDataSize(image));
 }
 
 #ifndef MAGNUM_TARGET_GLES2
@@ -2281,8 +2313,8 @@ void AbstractTexture::DataHelper<2>::setSubImage(AbstractTexture& texture, const
 
 void AbstractTexture::DataHelper<2>::setCompressedSubImage(AbstractTexture& texture, const GLint level, const Vector2i& offset, CompressedBufferImage2D& image) {
     image.buffer().bindInternal(Buffer::TargetHint::PixelUnpack);
-    Context::current().state().renderer.applyPixelStorageUnpack(image.storage());
-    Context::current().state().texture.compressedSubImage2DImplementation(texture, level, offset, image.size(), image.format(), nullptr, Magnum::Implementation::occupiedCompressedImageDataSize(image, image.dataSize()));
+    Context::current().state().renderer.applyCompressedPixelStorageUnpack(image);
+    Context::current().state().texture.compressedSubImage2DImplementation(texture, level, offset, image.size(), image.format(), nullptr, Implementation::occupiedCompressedImageDataSize(image));
 }
 #endif
 
@@ -2303,12 +2335,12 @@ void AbstractTexture::DataHelper<3>::setCompressedImage(AbstractTexture& texture
     #ifndef MAGNUM_TARGET_GLES2
     Buffer::unbindInternal(Buffer::TargetHint::PixelUnpack);
     #endif
-    Context::current().state().renderer.applyPixelStorageUnpack(image.storage());
+    Context::current().state().renderer.applyCompressedPixelStorageUnpack(image);
     texture.bindInternal();
     #ifndef MAGNUM_TARGET_GLES2
-    glCompressedTexImage3D(texture._target, level, GLenum(compressedPixelFormat(image.format())), image.size().x(), image.size().y(), image.size().z(), 0, Magnum::Implementation::occupiedCompressedImageDataSize(image, image.data().size()), image.data());
+    glCompressedTexImage3D(texture._target, level, GLenum(compressedPixelFormat(image.format())), image.size().x(), image.size().y(), image.size().z(), 0, Implementation::occupiedCompressedImageDataSize(image), image.data());
     #else
-    glCompressedTexImage3DOES(texture._target, level, GLenum(compressedPixelFormat(image.format())), image.size().x(), image.size().y(), image.size().z(), 0, Magnum::Implementation::occupiedCompressedImageDataSize(image, image.data().size()), image.data());
+    glCompressedTexImage3DOES(texture._target, level, GLenum(compressedPixelFormat(image.format())), image.size().x(), image.size().y(), image.size().z(), 0, Implementation::occupiedCompressedImageDataSize(image), image.data());
     #endif
 }
 #endif
@@ -2323,9 +2355,9 @@ void AbstractTexture::DataHelper<3>::setImage(AbstractTexture& texture, const GL
 
 void AbstractTexture::DataHelper<3>::setCompressedImage(AbstractTexture& texture, const GLint level, CompressedBufferImage3D& image) {
     image.buffer().bindInternal(Buffer::TargetHint::PixelUnpack);
-    Context::current().state().renderer.applyPixelStorageUnpack(image.storage());
+    Context::current().state().renderer.applyCompressedPixelStorageUnpack(image);
     texture.bindInternal();
-    glCompressedTexImage3D(texture._target, level, GLenum(image.format()), image.size().x(), image.size().y(), image.size().z(), 0, Magnum::Implementation::occupiedCompressedImageDataSize(image, image.dataSize()), nullptr);
+    glCompressedTexImage3D(texture._target, level, GLenum(image.format()), image.size().x(), image.size().y(), image.size().z(), 0, Implementation::occupiedCompressedImageDataSize(image), nullptr);
 }
 #endif
 
@@ -2346,8 +2378,8 @@ void AbstractTexture::DataHelper<3>::setCompressedSubImage(AbstractTexture& text
     #ifndef MAGNUM_TARGET_GLES2
     Buffer::unbindInternal(Buffer::TargetHint::PixelUnpack);
     #endif
-    Context::current().state().renderer.applyPixelStorageUnpack(image.storage());
-    Context::current().state().texture.compressedSubImage3DImplementation(texture, level, offset, image.size(), compressedPixelFormat(image.format()), image.data(), Magnum::Implementation::occupiedCompressedImageDataSize(image, image.data().size()));
+    Context::current().state().renderer.applyCompressedPixelStorageUnpack(image);
+    Context::current().state().texture.compressedSubImage3DImplementation(texture, level, offset, image.size(), compressedPixelFormat(image.format()), image.data(), Implementation::occupiedCompressedImageDataSize(image));
 }
 #endif
 
@@ -2360,8 +2392,8 @@ void AbstractTexture::DataHelper<3>::setSubImage(AbstractTexture& texture, const
 
 void AbstractTexture::DataHelper<3>::setCompressedSubImage(AbstractTexture& texture, const GLint level, const Vector3i& offset, CompressedBufferImage3D& image) {
     image.buffer().bindInternal(Buffer::TargetHint::PixelUnpack);
-    Context::current().state().renderer.applyPixelStorageUnpack(image.storage());
-    Context::current().state().texture.compressedSubImage3DImplementation(texture, level, offset, image.size(), image.format(), nullptr, Magnum::Implementation::occupiedCompressedImageDataSize(image, image.dataSize()));
+    Context::current().state().renderer.applyCompressedPixelStorageUnpack(image);
+    Context::current().state().texture.compressedSubImage3DImplementation(texture, level, offset, image.size(), image.format(), nullptr, Implementation::occupiedCompressedImageDataSize(image));
 }
 #endif
 

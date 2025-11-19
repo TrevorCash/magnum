@@ -235,7 +235,7 @@ TextureArray: public AbstractTexture {
          * based on dimension count. Unlike texture created using constructor,
          * the OpenGL object is by default not deleted on destruction, use
          * @p flags for different behavior.
-         * @see @ref release()
+         * @see @ref release(), @ref flags()
          */
         static TextureArray<dimensions> wrap(GLuint id, ObjectFlags flags = {}) {
             return TextureArray<dimensions>{id, flags};
@@ -796,10 +796,6 @@ TextureArray: public AbstractTexture {
          * @requires_gl45 Extension @gl_extension{ARB,get_texture_sub_image}
          * @requires_gl42 Extension @gl_extension{ARB,compressed_texture_pixel_storage}
          *      for non-default @ref CompressedPixelStorage
-         * @requires_gl43 Extension @gl_extension{ARB,internalformat_query2} if
-         *      @ref CompressedPixelStorage::compressedBlockSize() and
-         *      @ref CompressedPixelStorage::compressedBlockDataSize() are not
-         *      set to non-zero values
          * @requires_gl Texture image queries are not available in OpenGL ES or
          *      WebGL. See @ref Framebuffer::read() or @ref DebugTools::textureSubImage()
          *      for possible workarounds.
@@ -839,10 +835,6 @@ TextureArray: public AbstractTexture {
          * @requires_gl45 Extension @gl_extension{ARB,get_texture_sub_image}
          * @requires_gl42 Extension @gl_extension{ARB,compressed_texture_pixel_storage}
          *      for non-default @ref CompressedPixelStorage
-         * @requires_gl43 Extension @gl_extension{ARB,internalformat_query2} if
-         *      @ref CompressedPixelStorage::compressedBlockSize() and
-         *      @ref CompressedPixelStorage::compressedBlockDataSize() are not
-         *      set to non-zero values
          * @requires_gl Texture image queries are not available in OpenGL ES or
          *      WebGL. See @ref Framebuffer::read() or @ref DebugTools::textureSubImage()
          *      for possible workarounds.

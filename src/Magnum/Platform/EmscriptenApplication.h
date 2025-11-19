@@ -69,6 +69,7 @@
 #endif
 
 #ifndef DOXYGEN_GENERATING_OUTPUT
+struct EmscriptenFocusEvent;
 struct EmscriptenKeyboardEvent;
 struct EmscriptenMouseEvent;
 struct EmscriptenTouchEvent;
@@ -334,6 +335,7 @@ class EmscriptenApplication {
         class Configuration;
         class GLConfiguration;
         class ViewportEvent;
+        class FocusEvent;
         class InputEvent;
         class PointerEvent;
         class PointerMoveEvent;
@@ -492,10 +494,10 @@ class EmscriptenApplication {
          * @param configuration     Application configuration
          * @param glConfiguration   WebGL context configuration
          *
-         * Must be called only if the context wasn't created by the constructor
-         * itself, i.e. when passing @ref NoCreate to it. Error message is
-         * printed and the program exits if the context cannot be created, see
-         * @ref tryCreate() for an alternative.
+         * Must be called if and only if the context wasn't created by the
+         * constructor itself, i.e. when passing @ref NoCreate to it. Error
+         * message is printed and the program exits if the context cannot be
+         * created, see @ref tryCreate() for an alternative.
          *
          * @note This function is available only if Magnum is compiled with
          *      @ref MAGNUM_TARGET_GL enabled (done by default). See
@@ -667,6 +669,26 @@ class EmscriptenApplication {
          * @see @ref platform-windowed-viewport-events
          */
         virtual void viewportEvent(ViewportEvent& event);
+
+        /**
+         * @brief Canvas focus event
+         * @m_since_latest
+         *
+         * Called when the canvas gains (keyboard) input focus. The default
+         * implementation does nothing.
+         */
+        virtual void focusEvent(FocusEvent& event);
+
+        /**
+         * @brief Canvas blur event
+         * @m_since_latest
+         *
+         * Called when the canvas loses (keyboard) input focus, which for
+         * example can be used by the application code to discard all
+         * information about currently pressed keys. The default implementation
+         * does nothing.
+         */
+        virtual void blurEvent(FocusEvent& event);
 
         /** @copydoc Sdl2Application::drawEvent() */
         virtual void drawEvent() = 0;
@@ -1080,6 +1102,12 @@ class EmscriptenApplication {
          * @see @ref platform-windowed-key-events
          */
         void setTextInputRect(const Range2Di& rect);
+
+        /* Unlike Sdl2Application and GlfwApplication, here's no clipboard
+           support, because due to security reasons, the browser API is
+           extremely convoluted:
+            https://github.com/pthom/hello_imgui/issues/3
+            https://github.com/emscripten-core/emscripten/pull/19510 */
 
     private:
         /**
@@ -1724,7 +1752,7 @@ class EmscriptenApplication::GLConfiguration: public GL::Context::Configuration 
 
         /* Overloads to remove WTF-factor from method chaining order */
         #ifndef DOXYGEN_GENERATING_OUTPUT
-        MAGNUM_GL_CONTEXT_CONFIGURATION_SUBCLASS_IMPLEMENTATION(GLConfiguration)
+        _MAGNUM_GL_CONTEXT_CONFIGURATION_SUBCLASS_IMPLEMENTATION(GLConfiguration)
         #endif
 
     private:
@@ -1998,6 +2026,37 @@ class EmscriptenApplication::ViewportEvent {
         const Vector2i _framebufferSize;
         #endif
         const Vector2 _dpiScaling, _devicePixelRatio;
+};
+
+/**
+@brief Window focus and blur event
+@m_since_latest
+
+@see @ref focusEvent(), @ref blurEvent()
+*/
+class EmscriptenApplication::FocusEvent {
+    public:
+        /** @brief Copying is not allowed */
+        FocusEvent(const FocusEvent&) = delete;
+
+        /** @brief Moving is not allowed */
+        FocusEvent(FocusEvent&&) = delete;
+
+        /** @brief Copying is not allowed */
+        FocusEvent& operator=(const FocusEvent&) = delete;
+
+        /** @brief Moving is not allowed */
+        FocusEvent& operator=(FocusEvent&&) = delete;
+
+        /** @brief Underlying Emscripten event */
+        const EmscriptenFocusEvent& event() const { return _event; }
+
+    private:
+        friend EmscriptenApplication;
+
+        explicit FocusEvent(const EmscriptenFocusEvent& event): _event(event) {}
+
+        const EmscriptenFocusEvent& _event;
 };
 
 /**

@@ -328,10 +328,23 @@ struct Sdl2ApplicationTest: Platform::Application {
             << event.dpiScaling();
     }
 
+    void focusEvent(FocusEvent&) override {
+        Debug{} << "window focused";
+    }
+    void blurEvent(FocusEvent&) override {
+        Debug{} << "window blurred";
+    }
+
     void drawEvent() override {
         Debug{} << "draw event";
         #ifdef MAGNUM_TARGET_GL
         GL::defaultFramebuffer.clear(GL::FramebufferClear::Color);
+        #endif
+
+        #ifndef CORRADE_TARGET_EMSCRIPTEN
+        /* Invalid keys are tested in the constructor */
+        if(isKeyPressed(Key::M))
+            Debug{} << Key::M << "is pressed";
         #endif
 
         swapBuffers();
@@ -395,10 +408,15 @@ struct Sdl2ApplicationTest: Platform::Application {
             if(_redraw) redraw();
         }
         #ifndef CORRADE_TARGET_EMSCRIPTEN
-        else if(event.key() == Key::V) {
+        else if(event.key() == Key::V && !(event.modifiers() & ~(Modifier::CapsLock|Modifier::NumLock))) {
             _vsync = !_vsync;
             Debug{} << "vsync" << (_vsync? "on" : "off");
             setSwapInterval(_vsync ? 1 : 0);
+        } else if(event.key() == Key::C && (event.modifiers() & ~(Modifier::CapsLock|Modifier::NumLock)) == Modifier::Ctrl) {
+            Debug{} << "Setting clipboard contents";
+            setClipboardText("this text shouldn't have an exclamation at the end!!"_s.exceptSuffix(2));
+        } else if(event.key() == Key::V && (event.modifiers() & ~(Modifier::CapsLock|Modifier::NumLock)) == Modifier::Ctrl) {
+            Debug{} << "Clipboard contents:" << clipboardText();
         }
         #endif
         else if(event.key() == Key::Esc) {
@@ -577,6 +595,11 @@ Sdl2ApplicationTest::Sdl2ApplicationTest(const Arguments& arguments): Platform::
     #else
     Debug{} << "SDL too old, can't set window icon";
     #endif
+    #endif
+
+    #ifndef CORRADE_TARGET_EMSCRIPTEN
+    /* This shouldn't blow up */
+    CORRADE_INTERNAL_ASSERT(!isKeyPressed(Key::Unknown) && !isKeyPressed(Key(0x7fffffff)));
     #endif
 }
 

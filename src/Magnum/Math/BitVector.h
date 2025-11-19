@@ -6,6 +6,7 @@
     Copyright © 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019,
                 2020, 2021, 2022, 2023, 2024, 2025
               Vladimír Vondruš <mosra@centrum.cz>
+    Copyright © 2022 Stanislaw Halik <sthalik@misaki.pl>
 
     Permission is hereby granted, free of charge, to any person obtaining a
     copy of this software and associated documentation files (the "Software"),
@@ -38,6 +39,7 @@
 #ifndef CORRADE_SINGLES_NO_DEBUG
 #include <Corrade/Utility/Debug.h>
 #endif
+#include <Corrade/Utility/Macros.h> /* CORRADE_CONSTEXPR14 */
 
 #include "Magnum/Magnum.h"
 #include "Magnum/Math/Math.h"
@@ -151,10 +153,10 @@ template<std::size_t size> class BitVector {
          *      post-processing step (https://github.com/mosra/m.css/issues/56)
          */
         #ifdef DOXYGEN_GENERATING_OUTPUT
-        UnsignedByte* data();
+        CORRADE_CONSTEXPR14 UnsignedByte* data();
         constexpr const UnsignedByte* data() const; /**< @overload */
         #else
-        auto data() -> UnsignedByte(&)[DataSize] { return _data; }
+        CORRADE_CONSTEXPR14 auto data() -> UnsignedByte(&)[DataSize] { return _data; }
         constexpr auto data() const -> const UnsignedByte(&)[DataSize] { return _data; }
         #endif
 

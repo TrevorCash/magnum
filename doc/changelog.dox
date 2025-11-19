@@ -250,7 +250,15 @@ See also:
     @ref opengl-workarounds for more information.
 -   A new @cpp "nv-broken-buffer-dsa" @ce workaround for a rendering corruption
     on NVidia 572.82 drivers happening when DSA codepaths for @ref GL::Buffer
-    are used. See @ref opengl-workarounds for more information.
+    are used. See @ref opengl-workarounds for more information. See also
+    [mosra/magnum#676](https://github.com/mosra/magnum/issues/676).
+-   A new @cpp "nv-framebuffer-invalidation-wants-draw-binding" @ce workaround
+    for @ref GL::Framebuffer::invalidate() affecting unrelated framebuffers on
+    NVidia. See @ref opengl-workarounds for more information.
+-   A new @cpp "nv-cubemap-broken-dsa-compressed-subimage-upload" @ce
+    workaround for yet another broken case with compressed formats used in
+    @ref GL::CubeMapTexture on NVidia. See @ref opengl-workarounds for more
+    information.
 
 @subsubsection changelog-latest-new-math Math library
 
@@ -304,6 +312,11 @@ See also:
 -   @ref Math::Vector, @ref Math::RectangularMatrix and all their subclasses
     can be now constructed from fixed-size arrays without having to use the
     potentially dangerous and non-constexpr @ref Math::Vector::from() API
+-   New @link Literals::ColorLiterals::operator""_rgbh() _rgbh @endlink,
+    @link Literals::ColorLiterals::operator""_rgbah() _rgbah @endlink,
+    @link Literals::ColorLiterals::operator""_srgbh() _srgbh @endlink and
+    @link Literals::ColorLiterals::operator""_srgbah() _srgbah @endlink
+    literals for convenient @ref Color3h and @ref Color4h creation
 
 @subsubsection changelog-latest-new-materialtools MaterialTools library
 
@@ -370,6 +383,13 @@ See also:
     building upon [mosra/magnum#527](https://github.com/mosra/magnum/pull/527).
     There's also a new @ref Platform::TwoFingerGesture helper for recognition
     of common two-finger gestures for zoom, rotation and pan.
+-   Added @relativeref{Platform::Sdl2Application,focusEvent()} and
+    @relativeref{Platform::Sdl2Application,blurEvent()} to
+    @ref Platform::Sdl2Application, @ref Platform::GlfwApplication,
+    @ref Platform::EmscriptenApplication and @ref Platform::AndroidApplication
+-   Added @relativeref{Platform::Sdl2Application,clipboardText()} and
+    @relativeref{Platform::Sdl2Application,setClipboardText()} to
+    @ref Platform::Sdl2Application and @ref Platform::GlfwApplication
 
 @subsubsection changelog-latest-new-scenegraph SceneGraph library
 
@@ -465,6 +485,10 @@ See also:
 -   New @ref Text::Renderer, @ref Text::RendererGL and @ref Text::RendererCore
     classes that provide high-level multi-line and multi-font text rendering
     functionality
+-   New @ref Text::GlyphCacheArrayGL and
+    @ref Text::DistanceFieldGlyphCacheArrayGL classes that make use of
+    @ref GL::Texture2DArray instead of @ref GL::Texture2D to support larger
+    cache sizes without hitting texture size limits
 -   New @ref Text::renderLineGlyphPositionsInto(),
     @ref Text::renderGlyphQuadsInto(), @ref Text::glyphQuadBounds(),
     @ref Text::alignRenderedLine(), @ref Text::alignRenderedBlock() and
@@ -483,11 +507,16 @@ See also:
 -   New @ref TextureTools::atlasTextureCoordinateTransformation() helper for
     creating an appropriate texture coordinate transformation matrix for
     textures placed into an atlas
+-   New @ref TextureTools::sampleLinear(), @ref TextureTools::sampleSrgb() and
+    @ref TextureTools::sampleSrgbAlpha() utilities for sampling 1D textures
+    such as colormaps on a CPU
 -   Added a @ref TextureTools::DistanceFieldGL::operator()() overload taking a
     @ref GL::Framebuffer instead of a @ref GL::Texture as an output for an
     easier ability to download the resulting image on OpenGL ES platforms;
     the @ref magnum-distancefieldconverter "magnum-distancefieldconverter"
     utility thus now compiles and works on OpenGL ES 3+ as well
+-   Added a @ref TextureTools::DistanceFieldGL::operator()() overload taking a
+    @ref GL::TextureArray as an output
 
 @subsubsection changelog-latest-new-trade Trade library
 
@@ -638,6 +667,8 @@ See also:
 -   @ref DebugTools::textureSubImage() now checks that the framebuffer is
     complete before attempting to read from it to avoid silent failures when
     the texture format isn't framebuffer readable
+-   Added a @ref DebugTools::textureSubImage() overload for
+    @ref GL::Texture2DArray
 
 @subsubsection changelog-latest-changes-gl GL library
 
@@ -757,6 +788,11 @@ See also:
     overloads taking a scalar
 -   Added a @ref Math::join(const Range<dimensions, T>&, const Vector<dimensions, T>&)
     overload for joining a range and a point
+-   All color literals are now implemented in a way that checks for them to be
+    hexadecimal and of correct length (6 digits for @ref Math::Color3 and
+    8 digits for @ref Math::Color4) at compile time to prevent common errors
+-   All mutable getters in @ref Math classes are now marked as @cpp constexpr @ce
+    if compiling for C++14 and later. See also [mosra/magnum#597](https://github.com/mosra/magnum/pull/597).
 
 @subsubsection changelog-latest-changes-meshtools MeshTools library
 
@@ -863,6 +899,9 @@ See also:
     @relativeref{Platform::Sdl2Application,scanCodeToKey()} and
     @ref Platform::GlfwApplication::keyToScanCode() helpers for key / scan code
     conversion outside of event handlers
+-   Added @ref Platform::Sdl2Application::isKeyPressed() and
+    @ref Platform::GlfwApplication::isKeyPressed() for immediate key state
+    queries
 -   Updated @ref Platform::AndroidApplication to not use a deprecated API that
     was removed in NDK 27 ([mosra/magnum#659](https://github.com/mosra/magnum/pull/659))
 
@@ -983,8 +1022,9 @@ See also:
 -   Recognizing WebP files in @relativeref{Trade,AnyImageConverter}
 -   Recognizing glTF files in @relativeref{Trade,AnySceneConverter}
 -   Recognizing 3MF, VRM and USD files in @relativeref{Trade,AnySceneImporter}
--   Recognizing OpenVBD files in @relativeref{Trade,AnyImageImporter} and
+-   Recognizing OpenVDB files in @relativeref{Trade,AnyImageImporter} and
     @relativeref{Trade,AnyImageConverter}
+-   Recognizing SVG file extension in @relativeref{Trade,AnyImageImporter}
 -   @ref Audio::AnyImporter "AnyAudioImporter",
     @relativeref{Trade,AnyImageImporter}, @relativeref{Trade,AnyImageConverter},
     @relativeref{Trade,AnySceneImporter}, @relativeref{Trade,AnySceneConverter}
@@ -997,7 +1037,7 @@ See also:
     the target implementation.
 -   @relativeref{Trade,AnyImageImporter} and
     @relativeref{Trade,AnySceneImporter} now can propagate also file callbacks
-    to the concrete plugin.
+    and @ref Trade::AbstractImporter::importerState() to the concrete plugin
 -   @relativeref{Trade,AnyImageConverter} now implements also conversion of 3D
     and multi-level 2D/3D images for formats that support it (such as Basis
     Universal or OpenEXR)
@@ -1240,6 +1280,10 @@ See also:
     @cpp transformation.rotationScaling().inverted().transposed() @ce every
     time, it's just corrected to return an inverse transpose instead of a
     @ref Math::Matrix::cofactor() of the upper 3x3 matrix.
+-   Changed @ref Math::Vector::isZero() to have exactly the same behavior as
+    comparing to a zero vector, as those operations should be interchangeable.
+    Before the function returned @cpp true @ce for values up to @cpp 0.003f @ce
+    in case of 32-bit floats which was extremely imprecise.
 -   Fixed an assertion when using @ref MeshTools::removeDuplicates() on an
     interleaved @ref Trade::MeshData that included padding at the beginning or
     end of each vertex
@@ -2097,7 +2141,8 @@ See also:
 -   Various documentation fixes (see [mosra/magnum#492](https://github.com/mosra/magnum/issues/492),
     [mosra/magnum#521](https://github.com/mosra/magnum/pull/521),
     [mosra/magnum#563](https://github.com/mosra/magnum/pull/563),
-    [mosra/magnum#564](https://github.com/mosra/magnum/pull/564))
+    [mosra/magnum#564](https://github.com/mosra/magnum/pull/564),
+    [mosra/magnum#680](https://github.com/mosra/magnum/pull/680))
 -   @ref Corrade::Utility::Debug and friends were always brought to the
     @ref Magnum namespace via a @cpp using @ce directive, but this was never
     reflected in the docs and thus hidden from users. Now it's shown in the

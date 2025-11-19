@@ -272,39 +272,13 @@ template<UnsignedInt dimensions> class BufferImage {
         /** @brief Move assignment */
         BufferImage<dimensions>& operator=(BufferImage<dimensions>&& other) noexcept;
 
-        /** @brief Storage of pixel data */
-        PixelStorage storage() const { return _storage; }
-
-        /** @brief Format of pixel data */
-        PixelFormat format() const { return _format; }
-
-        /** @brief Data type of pixel data */
-        PixelType type() const { return _type; }
-
-        /**
-         * @brief Size of a pixel in bytes
-         *
-         * @see @ref Magnum::pixelFormatSize(), @ref GL::pixelFormatSize()
-         */
-        UnsignedInt pixelSize() const { return _pixelSize; }
-
-        /** @brief Image size in pixels */
-        VectorTypeFor<Dimensions, Int> size() const { return _size; }
-
-        /**
-         * @brief Image data properties
-         *
-         * See @ref PixelStorage::dataProperties() for more information.
-         */
-        std::pair<VectorTypeFor<dimensions, std::size_t>, VectorTypeFor<dimensions, std::size_t>> dataProperties() const;
-
         /** @brief Currently allocated data size */
         std::size_t dataSize() const { return _dataSize; }
 
         /**
          * @brief Image buffer
          *
-         * @see @ref release()
+         * @see @ref release(), @ref size(), @ref pixelSize()
          */
         Buffer& buffer() { return _buffer; }
 
@@ -358,6 +332,37 @@ template<UnsignedInt dimensions> class BufferImage {
         void setData(Magnum::PixelFormat format, const VectorTypeFor<dimensions, Int>& size, Containers::ArrayView<const void> data, BufferUsage usage) {
             setData({}, format, size, data, usage);
         }
+
+        /** @brief Storage of pixel data */
+        PixelStorage storage() const { return _storage; }
+
+        /** @brief Format of pixel data */
+        PixelFormat format() const { return _format; }
+
+        /** @brief Data type of pixel data */
+        PixelType type() const { return _type; }
+
+        /**
+         * @brief Size of a pixel in bytes
+         *
+         * @see @ref size(), @ref Magnum::pixelFormatSize(),
+         *      @ref GL::pixelFormatSize()
+         */
+        UnsignedInt pixelSize() const { return _pixelSize; }
+
+        /**
+         * @brief Image size in pixels
+         *
+         * @see @ref pixelSize()
+         */
+        VectorTypeFor<Dimensions, Int> size() const { return _size; }
+
+        /**
+         * @brief Image data properties
+         *
+         * See @ref PixelStorage::dataProperties() for more information.
+         */
+        std::pair<VectorTypeFor<dimensions, std::size_t>, VectorTypeFor<dimensions, std::size_t>> dataProperties() const;
 
         /**
          * @brief Release the image buffer
@@ -454,6 +459,12 @@ template<UnsignedInt dimensions> class CompressedBufferImage {
          * @param data              Image data
          * @param usage             Image buffer usage
          *
+         * The @p data array is expected to be of proper size for given
+         * parameters. @ref CompressedPixelStorage::compressedBlockSize() and
+         * @relativeref{CompressedPixelStorage,compressedBlockDataSize()} in
+         * @p storage are expected to be either both zero or exactly matching
+         * properties of given @p format.
+         *
          * @requires_gl42 Extension @gl_extension{ARB,compressed_texture_pixel_storage}
          *      for non-default @ref CompressedPixelStorage
          * @requires_gl Non-default @ref CompressedPixelStorage is not
@@ -507,6 +518,12 @@ template<UnsignedInt dimensions> class CompressedBufferImage {
          * @param buffer            Buffer
          * @param dataSize          Buffer data size
          *
+         * The @p dataSize is expected to be of proper size for given
+         * parameters. @ref CompressedPixelStorage::compressedBlockSize() and
+         * @relativeref{CompressedPixelStorage,compressedBlockDataSize()} in
+         * @p storage are expected to be either both zero or exactly matching
+         * properties of given @p format.
+         *
          * If @p dataSize is @cpp 0 @ce, the buffer is unconditionally
          * reallocated on the first call to @ref setData().
          * @requires_gl42 Extension @gl_extension{ARB,compressed_texture_pixel_storage}
@@ -558,8 +575,12 @@ template<UnsignedInt dimensions> class CompressedBufferImage {
          * @brief Construct an image placeholder
          * @param storage           Storage of compressed pixel data
          *
-         * Format is undefined, size is zero and buffer is empty, call
-         * @ref setData() to fill the image with data.
+         * Format and block properties are undefined, size is zero and buffer
+         * is empty. Call @ref setData() to fill the image with data.
+         *
+         * @ref CompressedPixelStorage::compressedBlockSize() and
+         * @relativeref{CompressedPixelStorage,compressedBlockDataSize()} in
+         * @p storage are expected to be both zero.
          * @requires_gl42 Extension @gl_extension{ARB,compressed_texture_pixel_storage}
          *      for non-default @ref CompressedPixelStorage
          * @requires_gl Non-default @ref CompressedPixelStorage is not
@@ -602,31 +623,11 @@ template<UnsignedInt dimensions> class CompressedBufferImage {
         /** @brief Move assignment */
         CompressedBufferImage<dimensions>& operator=(CompressedBufferImage<dimensions>&& other) noexcept;
 
-        /** @brief Storage of compressed pixel data */
-        CompressedPixelStorage storage() const { return _storage; }
-
-        /** @brief Format of compressed pixel data */
-        CompressedPixelFormat format() const { return _format; }
-
-        /** @brief Image size */
-        VectorTypeFor<Dimensions, Int> size() const { return _size; }
-
-        /**
-         * @brief Compressed image data properties
-         *
-         * See @ref CompressedPixelStorage::dataProperties() for more
-         * information.
-         * @requires_gl42 Extension @gl_extension{ARB,compressed_texture_pixel_storage}
-         *      for non-default @ref CompressedPixelStorage
-         * @requires_gl Non-default @ref CompressedPixelStorage is not
-         *      available in OpenGL ES and WebGL.
-         */
-        std::pair<VectorTypeFor<dimensions, std::size_t>, VectorTypeFor<dimensions, std::size_t>> dataProperties() const;
-
         /**
          * @brief Image buffer
          *
-         * @see @ref release()
+         * @see @ref release(), @ref size(), @ref blockSize(),
+         *      @ref blockDataSize()
          */
         Buffer& buffer() { return _buffer; }
 
@@ -694,6 +695,54 @@ template<UnsignedInt dimensions> class CompressedBufferImage {
             setData({}, format, size, data, usage);
         }
 
+        /** @brief Storage of compressed pixel data */
+        CompressedPixelStorage storage() const { return _storage; }
+
+        /** @brief Format of compressed pixel data */
+        CompressedPixelFormat format() const { return _format; }
+
+        /**
+         * @brief Size of a compressed block in pixels
+         * @m_since_latest
+         *
+         * Note that the blocks can be 3D even for 2D images and 2D or 3D even
+         * for 1D images, in which case only the first slice in the extra
+         * dimensions is used.
+         * @see @ref blockDataSize(), @ref size(),
+         *      @ref compressedPixelFormatBlockSize()
+         */
+        Vector3i blockSize() const { return Vector3i{_blockSize}; }
+
+        /**
+         * @brief Size of a compressed block in bytes
+         * @m_since_latest
+         *
+         * @see @ref blockSize(), @ref size(),
+         *      @ref compressedPixelFormatBlockDataSize()
+         */
+        UnsignedInt blockDataSize() const { return _blockDataSize; }
+
+        /**
+         * @brief Image size in pixels
+         *
+         * If the size isn't divisible by @ref blockSize(), the edge blocks are
+         * still present in full but used only partially.
+         * @see @ref blockDataSize()
+         */
+        VectorTypeFor<Dimensions, Int> size() const { return _size; }
+
+        /**
+         * @brief Compressed image data properties
+         *
+         * See @ref CompressedPixelStorage::dataProperties() for more
+         * information.
+         * @requires_gl42 Extension @gl_extension{ARB,compressed_texture_pixel_storage}
+         *      for non-default @ref CompressedPixelStorage
+         * @requires_gl Non-default @ref CompressedPixelStorage is not
+         *      available in OpenGL ES and WebGL.
+         */
+        std::pair<VectorTypeFor<dimensions, std::size_t>, VectorTypeFor<dimensions, std::size_t>> dataProperties() const;
+
         /**
          * @brief Release the image buffer
          *
@@ -706,6 +755,11 @@ template<UnsignedInt dimensions> class CompressedBufferImage {
     private:
         CompressedPixelStorage _storage;
         CompressedPixelFormat _format;
+        /* Largest blocks are 12x12 in ASTC and at most 32 bytes, so an 8-bit
+           type should be more than enough. As even 1D images can have 3D
+           blocks, the member isn't dependent on dimension count. */
+        Vector3ub _blockSize;
+        UnsignedByte _blockDataSize;
         Math::Vector<Dimensions, Int> _size;
         Buffer _buffer;
         std::size_t _dataSize;

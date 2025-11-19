@@ -150,6 +150,8 @@ struct RangeTest: TestSuite::Tester {
     void debugPacked();
 };
 
+/* What's a typedef and not a using differs from the typedefs in root Magnum
+   namespace, or is not present there at all */
 using Magnum::Range1D;
 using Magnum::Range2D;
 using Magnum::Range3D;
@@ -968,7 +970,7 @@ template<class T> class BasicRect: public Math::Range<2, T> {
     public:
         template<class ...U> constexpr BasicRect(U&&... args): Math::Range<2, T>{args...} {}
 
-        MAGNUM_RANGE_SUBCLASS_IMPLEMENTATION(2, BasicRect, Vector2)
+        _MAGNUM_RANGE_SUBCLASS_IMPLEMENTATION(2, BasicRect, Vector2)
 };
 
 typedef BasicRect<Int> Recti;

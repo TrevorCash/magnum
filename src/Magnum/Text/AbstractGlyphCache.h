@@ -109,8 +109,9 @@ MAGNUM_TEXT_EXPORT Debug& operator<<(Debug& output, GlyphCacheFeatures value);
 A GPU-API-agnostic base for glyph caches, supporting multiple fonts and both 2D
 and 2D array textures. Provides a common interface for adding fonts, glyph
 properties, uploading glyph data and retrieving glyph properties back, the
-@ref GlyphCacheGL, @ref GlyphCacheArrayGL and @ref DistanceFieldGlyphCacheGL
-subclasses then provide concrete implementations backed with an OpenGL texture.
+@ref GlyphCacheGL, @ref GlyphCacheArrayGL, @ref DistanceFieldGlyphCacheGL and
+@ref DistanceFieldGlyphCacheArrayGL subclasses then provide concrete
+implementations backed with an OpenGL texture.
 
 @section Text-AbstractGlyphCache-usage Basic usage
 
@@ -204,8 +205,8 @@ letters *j* or *q* that reach below the baseline).
 
 Important is to call @ref flushImage() at the end, which makes the glyph cache
 update its actual GPU-side texture based on what area of the image was updated.
-In case of @ref DistanceFieldGlyphCacheGL for example it also triggers distance
-field generation for given area.
+In case of @ref DistanceFieldGlyphCacheGL / @ref DistanceFieldGlyphCacheArrayGL
+for example it also triggers distance field generation for given area.
 
 If the images put into the cache are meant to be used with general meshes, the
 @ref TextureTools::atlasTextureCoordinateTransformation() function can be used
@@ -874,7 +875,8 @@ class MAGNUM_TEXT_EXPORT AbstractGlyphCache {
          * @ref addFont() call. The @p fontGlyphIds and @p glyphIds views are
          * expected to have the same size. Glyphs for which @ref addGlyph()
          * wasn't called yet have the corresponding @p glyphIds item set to
-         * @cpp 0 @ce.
+         * @cpp 0 @ce. It's possible to pass the same view to both
+         * @p fontGlyphIds and @p glyphIds to perform the operation in-place.
          *
          * The lookup is done with an @f$ \mathcal{O}(n) @f$ complexity with
          * @f$ n @f$ being size of the @p fontGlyphIds array.
@@ -979,6 +981,17 @@ class MAGNUM_TEXT_EXPORT AbstractGlyphCache {
         CORRADE_DEPRECATED("use glyph() instead") std::pair<Vector2i, Range2Di> operator[](UnsignedInt glyphId) const;
         #endif
 
+    #ifndef DOXYGEN_GENERATING_OUTPUT
+    protected:
+    #else
+    private:
+    #endif
+        struct State;
+        Containers::Pointer<State> _state;
+
+        /* Used by GlyphCacheGL, GlyphCacheArrayGL */
+        explicit AbstractGlyphCache(Containers::Pointer<State>&& state) noexcept;
+
     private:
         /** @brief Implementation for @ref features() */
         virtual GlyphCacheFeatures doFeatures() const = 0;
@@ -1039,8 +1052,6 @@ class MAGNUM_TEXT_EXPORT AbstractGlyphCache {
          */
         virtual void doSetProcessedImage(const Vector2i& offset, const ImageView2D& image);
 
-        struct State;
-        Containers::Pointer<State> _state;
 };
 
 }}

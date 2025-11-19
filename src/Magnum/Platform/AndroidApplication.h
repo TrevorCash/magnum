@@ -206,6 +206,7 @@ class AndroidApplication {
         class Configuration;
         class GLConfiguration;
         class ViewportEvent;
+        class FocusEvent;
         class InputEvent;
         class PointerEvent;
         class PointerMoveEvent;
@@ -304,10 +305,10 @@ class AndroidApplication {
          * @param configuration     Application configuration
          * @param glConfiguration   OpenGL context configuration
          *
-         * Must be called only if the context wasn't created by the constructor
-         * itself, i.e. when passing @ref NoCreate to it. Error message is
-         * printed and the program exits if the context cannot be created, see
-         * @ref tryCreate() for an alternative.
+         * Must be called if and only if the context wasn't created by the
+         * constructor itself, i.e. when passing @ref NoCreate to it. Error
+         * message is printed and the program exits if the context cannot be
+         * created, see @ref tryCreate() for an alternative.
          */
         void create(const Configuration& configuration, const GLConfiguration& glConfiguration);
 
@@ -355,7 +356,7 @@ class AndroidApplication {
          * @ref framebufferSize().
          *
          * @attention The reported value will be incorrect in case you use
-         *      the [Screen Compatibility Mode](http://www.androiddocs.com/guide/practices/screen-compat-mode.html).
+         *      the [Screen Compatibility Mode](https://developer.android.com/guide/topics/manifest/supports-screens-element#compat-mode)).
          *      See @ref platforms-android-apps-manifest-screen-compatibility-mode
          *      for details.
          */
@@ -430,6 +431,25 @@ class AndroidApplication {
          * @see @ref platform-windowed-viewport-events
          */
         virtual void viewportEvent(ViewportEvent& event);
+
+        /**
+         * @brief Application focus event
+         * @m_since_latest
+         *
+         * Called when the application gains focus. The default implementation
+         * does nothing.
+         */
+        virtual void focusEvent(FocusEvent& event);
+
+        /**
+         * @brief Application blur event
+         * @m_since_latest
+         *
+         * Called when the application loses focus, which may be happening for
+         * example together with the application getting suspended to
+         * background. The default implementation does nothing.
+         */
+        virtual void blurEvent(FocusEvent& event);
 
         /** @copydoc Sdl2Application::drawEvent() */
         virtual void drawEvent() = 0;
@@ -851,7 +871,7 @@ class AndroidApplication::GLConfiguration: public GL::Context::Configuration {
 
         /* Overloads to remove WTF-factor from method chaining order */
         #ifndef DOXYGEN_GENERATING_OUTPUT
-        MAGNUM_GL_CONTEXT_CONFIGURATION_SUBCLASS_IMPLEMENTATION(GLConfiguration)
+        _MAGNUM_GL_CONTEXT_CONFIGURATION_SUBCLASS_IMPLEMENTATION(GLConfiguration)
         #endif
 
     private:
@@ -947,6 +967,32 @@ class AndroidApplication::ViewportEvent {
         explicit ViewportEvent(const Vector2i& windowSize): _windowSize{windowSize} {}
 
         const Vector2i _windowSize;
+};
+
+/**
+@brief Window focus and blur event
+@m_since_latest
+
+@see @ref focusEvent(), @ref blurEvent()
+*/
+class AndroidApplication::FocusEvent {
+    public:
+        /** @brief Copying is not allowed */
+        FocusEvent(const FocusEvent&) = delete;
+
+        /** @brief Moving is not allowed */
+        FocusEvent(FocusEvent&&) = delete;
+
+        /** @brief Copying is not allowed */
+        FocusEvent& operator=(const FocusEvent&) = delete;
+
+        /** @brief Moving is not allowed */
+        FocusEvent& operator=(FocusEvent&&) = delete;
+
+    private:
+        friend AndroidApplication;
+
+        explicit FocusEvent() = default;
 };
 
 /**

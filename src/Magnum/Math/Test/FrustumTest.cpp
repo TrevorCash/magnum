@@ -77,8 +77,8 @@ struct FrustumTest: TestSuite::Tester {
     void constructFromMatrix();
     void convert();
 
-    void data();
-    void dataOutOfRange();
+    void access();
+    void accessOutOfRange();
     void rangeFor();
 
     void compare();
@@ -88,6 +88,10 @@ struct FrustumTest: TestSuite::Tester {
     void debug();
 };
 
+using namespace Literals;
+
+/* What's a typedef and not a using differs from the typedefs in root Magnum
+   namespace, or is not present there at all */
 using Magnum::Vector4;
 using Magnum::Matrix4;
 using Magnum::Frustum;
@@ -101,8 +105,8 @@ FrustumTest::FrustumTest() {
               &FrustumTest::constructFromMatrix,
               &FrustumTest::convert,
 
-              &FrustumTest::data,
-              &FrustumTest::dataOutOfRange,
+              &FrustumTest::access,
+              &FrustumTest::accessOutOfRange,
               &FrustumTest::rangeFor,
 
               &FrustumTest::compare,
@@ -258,8 +262,6 @@ void FrustumTest::constructCopy() {
 }
 
 void FrustumTest::constructFromMatrix() {
-    using namespace Magnum::Math::Literals;
-
     Frustum expected{
         { 1.0f,  0.0f, -1.0f, 0.0f},
         {-1.0f,  0.0f, -1.0f, 0.0f},
@@ -312,7 +314,7 @@ void FrustumTest::convert() {
     CORRADE_VERIFY(!std::is_convertible<Frustum, Frstm>::value);
 }
 
-void FrustumTest::data() {
+void FrustumTest::access() {
     /* Using default-constructed to verify that the planes are in correct order */
     constexpr Frustum ca;
 
@@ -352,7 +354,7 @@ void FrustumTest::data() {
     CORRADE_COMPARE(Containers::arraySize(ca.data()), 24);
 }
 
-void FrustumTest::dataOutOfRange() {
+void FrustumTest::accessOutOfRange() {
     CORRADE_SKIP_IF_NO_DEBUG_ASSERT();
 
     Frustum a;

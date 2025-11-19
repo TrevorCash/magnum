@@ -36,7 +36,6 @@
 #include <Corrade/TestSuite/Compare/String.h>
 #include <Corrade/TestSuite/Compare/Numeric.h>
 #include <Corrade/Utility/Algorithms.h>
-#include <Corrade/Utility/Format.h>
 
 #include "Magnum/Mesh.h"
 #include "Magnum/PixelFormat.h"
@@ -141,6 +140,7 @@ struct RendererTest: TestSuite::Tester {
     void addFontNotFoundInCache();
 
     void multipleBlocks();
+    void emptyLines();
 
     template<class T> void indicesVertices();
 
@@ -1124,12 +1124,13 @@ const struct {
         first ----  second -------  first */
         4, 6, 2, 1, 13, 11, 13, 11, 7, 8
     }},
-    /* Empty parts have their font metrics ignored */
+    /* Empty part font metrics are considered as well. See the emptyLines()
+       test for extended verification. */
     {"an empty part with taller font", {InPlaceInit, {
         {3, 5, 1.0f},
         {5, 5, 10.0f},
         {5, 8, 1.0f},
-    }}, {}, Alignment::LineRight, ShapeDirection{}, 0, false, 24.0f, {InPlaceInit, {
+    }}, {}, Alignment::LineRight, ShapeDirection{}, 0, false, 120.0f, {InPlaceInit, {
         {1.0f, 4},
         {1.0f, 10},
     }}, {
@@ -1787,6 +1788,8 @@ RendererTest::RendererTest() {
 
     addInstancedTests({&RendererTest::multipleBlocks},
         Containers::arraySize(MultipleBlocksData));
+
+    addTests({&RendererTest::emptyLines});
 
     addInstancedTests<RendererTest>({
         &RendererTest::indicesVertices<UnsignedByte>,
@@ -3644,7 +3647,7 @@ void RendererTest::allocateCoreGlyphAllocator() {
 
     /* Rendering an empty text should be a no-op as well */
     if(data.render) {
-        CORRADE_ITERATION(Utility::format("{}:{}", __FILE__, __LINE__));
+        CORRADE_ITERATION(__FILE__ ":" CORRADE_LINE_STRING);
         renderer.render(shaper, 0.0f, "");
         CORRADE_COMPARE(allocation.called, 0);
         CORRADE_COMPARE(renderer.glyphCount(), 0);
@@ -3680,7 +3683,7 @@ void RendererTest::allocateCoreGlyphAllocator() {
     allocation.glyphAdvances = Containers::arrayView(glyphAdvances)
         .prefix(data.reserve);
     {
-        CORRADE_ITERATION(Utility::format("{}:{}", __FILE__, __LINE__));
+        CORRADE_ITERATION(__FILE__ ":" CORRADE_LINE_STRING);
         renderer.reserve(data.reserve, 0);
     }
     CORRADE_COMPARE(allocation.called, 1);
@@ -3693,7 +3696,7 @@ void RendererTest::allocateCoreGlyphAllocator() {
 
     /* Rendering with enough capacity shouldn't reallocate anything */
     if(data.render) {
-        CORRADE_ITERATION(Utility::format("{}:{}", __FILE__, __LINE__));
+        CORRADE_ITERATION(__FILE__ ":" CORRADE_LINE_STRING);
         renderer.add(shaper, 0.0f, "abc");
         if(data.renderAddOnly) {
             CORRADE_VERIFY(renderer.isRendering());
@@ -3745,7 +3748,7 @@ void RendererTest::allocateCoreGlyphAllocator() {
     allocation.glyphAdvances = Containers::arrayView(glyphAdvances2)
         .prefix(data.advanceSize);
     if(data.render) {
-        CORRADE_ITERATION(Utility::format("{}:{}", __FILE__, __LINE__));
+        CORRADE_ITERATION(__FILE__ ":" CORRADE_LINE_STRING);
         allocation.expectedViewSize = 3;
         allocation.expectedGlyphCount = data.secondReserve - 3;
         renderer.render(shaper, 0.0f, "defghijklmnopqrstuvwxyz");
@@ -3755,7 +3758,7 @@ void RendererTest::allocateCoreGlyphAllocator() {
         CORRADE_COMPARE(renderer.renderingGlyphCount(), 26);
         CORRADE_COMPARE(renderer.renderingRunCount(), 2);
     } else {
-        CORRADE_ITERATION(Utility::format("{}:{}", __FILE__, __LINE__));
+        CORRADE_ITERATION(__FILE__ ":" CORRADE_LINE_STRING);
         allocation.expectedViewSize = 0;
         allocation.expectedGlyphCount = data.secondReserve;
         renderer.reserve(data.secondReserve, 0);
@@ -3980,7 +3983,7 @@ void RendererTest::allocateCoreRunAllocator() {
     /* Rendering an empty text should be a no-op as well, even with multiple
        add() calls */
     if(data.render) {
-        CORRADE_ITERATION(Utility::format("{}:{}", __FILE__, __LINE__));
+        CORRADE_ITERATION(__FILE__ ":" CORRADE_LINE_STRING);
         renderer
             .add(shaper, 0.0f, "")
             .add(shaper, 0.0f, "")
@@ -4008,7 +4011,7 @@ void RendererTest::allocateCoreRunAllocator() {
     allocation.runEnds = Containers::arrayView(runEnds)
         .prefix(data.reserve);
     {
-        CORRADE_ITERATION(Utility::format("{}:{}", __FILE__, __LINE__));
+        CORRADE_ITERATION(__FILE__ ":" CORRADE_LINE_STRING);
         renderer.reserve(0, data.reserve);
     }
     CORRADE_COMPARE(allocation.called, 1);
@@ -4021,7 +4024,7 @@ void RendererTest::allocateCoreRunAllocator() {
 
     /* Rendering with enough capacity shouldn't reallocate anything */
     if(data.render) {
-        CORRADE_ITERATION(Utility::format("{}:{}", __FILE__, __LINE__));
+        CORRADE_ITERATION(__FILE__ ":" CORRADE_LINE_STRING);
         renderer
             .add(shaper, 0.0f, "a")
             .add(shaper, 0.0f, "b")
@@ -4066,7 +4069,7 @@ void RendererTest::allocateCoreRunAllocator() {
     allocation.runEnds = Containers::arrayView(runEnds2)
         .prefix(data.endSize);
     if(data.render) {
-        CORRADE_ITERATION(Utility::format("{}:{}", __FILE__, __LINE__));
+        CORRADE_ITERATION(__FILE__ ":" CORRADE_LINE_STRING);
         allocation.expectedViewSize = 3;
         allocation.expectedRunCount = 1;
         renderer.render(shaper, 0.0f, "defghijklmnopqrstuvwxyz");
@@ -4076,7 +4079,7 @@ void RendererTest::allocateCoreRunAllocator() {
         CORRADE_COMPARE(renderer.renderingGlyphCount(), 26);
         CORRADE_COMPARE(renderer.renderingRunCount(), 4);
     } else {
-        CORRADE_ITERATION(Utility::format("{}:{}", __FILE__, __LINE__));
+        CORRADE_ITERATION(__FILE__ ":" CORRADE_LINE_STRING);
         allocation.expectedViewSize = 0;
         allocation.expectedRunCount = data.secondReserve;
         renderer.reserve(0, data.secondReserve);
@@ -4870,7 +4873,7 @@ void RendererTest::allocateIndexAllocator() {
 
     /* Rendering an empty text should be a no-op as well */
     if(data.render) {
-        CORRADE_ITERATION(Utility::format("{}:{}", __FILE__, __LINE__));
+        CORRADE_ITERATION(__FILE__ ":" CORRADE_LINE_STRING);
         renderer.render(shaper, 0.0f, "");
         CORRADE_COMPARE(allocation.called, 0);
         CORRADE_COMPARE(renderer.glyphCount(), 0);
@@ -4893,7 +4896,7 @@ void RendererTest::allocateIndexAllocator() {
     allocation.expectedSize = data.reserve*6*meshIndexTypeSize(data.expectedIndexType);
     allocation.indices = indices.prefix(data.reserve*6*meshIndexTypeSize(data.expectedIndexType));
     {
-        CORRADE_ITERATION(Utility::format("{}:{}", __FILE__, __LINE__));
+        CORRADE_ITERATION(__FILE__ ":" CORRADE_LINE_STRING);
         renderer.reserve(data.reserve, 0);
     }
     CORRADE_COMPARE(allocation.called, 1);
@@ -4908,7 +4911,7 @@ void RendererTest::allocateIndexAllocator() {
 
     /* Rendering with enough capacity shouldn't reallocate anything */
     if(data.render) {
-        CORRADE_ITERATION(Utility::format("{}:{}", __FILE__, __LINE__));
+        CORRADE_ITERATION(__FILE__ ":" CORRADE_LINE_STRING);
         renderer.add(shaper, 0.0f, "abc");
         if(data.renderAddOnly) {
             CORRADE_VERIFY(renderer.isRendering());
@@ -4952,7 +4955,7 @@ void RendererTest::allocateIndexAllocator() {
         allocation.expectedSize = data.expectedCapacity*6*meshIndexTypeSize(data.expectedSecondIndexType);
     }
     if(data.render) {
-        CORRADE_ITERATION(Utility::format("{}:{}", __FILE__, __LINE__));
+        CORRADE_ITERATION(__FILE__ ":" CORRADE_LINE_STRING);
         renderer.render(shaper, 0.0f, "defghijklmnopqrstuvwxyz");
         CORRADE_COMPARE(renderer.glyphCount(), 26);
         CORRADE_COMPARE(renderer.runCount(), 2);
@@ -4960,7 +4963,7 @@ void RendererTest::allocateIndexAllocator() {
         CORRADE_COMPARE(renderer.renderingGlyphCount(), 26);
         CORRADE_COMPARE(renderer.renderingRunCount(), 2);
     } else if(data.secondReserve) {
-        CORRADE_ITERATION(Utility::format("{}:{}", __FILE__, __LINE__));
+        CORRADE_ITERATION(__FILE__ ":" CORRADE_LINE_STRING);
         renderer.reserve(data.secondReserve, 0);
         CORRADE_COMPARE(renderer.glyphCount(), 0);
         CORRADE_COMPARE(renderer.runCount(), 0);
@@ -4968,7 +4971,7 @@ void RendererTest::allocateIndexAllocator() {
         CORRADE_COMPARE(renderer.renderingGlyphCount(), 0);
         CORRADE_COMPARE(renderer.renderingRunCount(), 0);
     } else if(data.secondIndexType) {
-        CORRADE_ITERATION(Utility::format("{}:{}", __FILE__, __LINE__));
+        CORRADE_ITERATION(__FILE__ ":" CORRADE_LINE_STRING);
         renderer.setIndexType(*data.secondIndexType);
         CORRADE_COMPARE(renderer.glyphCount(), 0);
         CORRADE_COMPARE(renderer.runCount(), 0);
@@ -5213,7 +5216,7 @@ void RendererTest::allocateVertexAllocator() {
 
     /* Rendering an empty text should be a no-op as well */
     if(data.render) {
-        CORRADE_ITERATION(Utility::format("{}:{}", __FILE__, __LINE__));
+        CORRADE_ITERATION(__FILE__ ":" CORRADE_LINE_STRING);
         renderer.render(shaper, 0.0f, "");
         CORRADE_COMPARE(allocation.called, 0);
         CORRADE_COMPARE(renderer.glyphCount(), 0);
@@ -5247,7 +5250,7 @@ void RendererTest::allocateVertexAllocator() {
         .prefix(data.reserve*4)
         .slice(&Vector3::xy);
     {
-        CORRADE_ITERATION(Utility::format("{}:{}", __FILE__, __LINE__));
+        CORRADE_ITERATION(__FILE__ ":" CORRADE_LINE_STRING);
         renderer.reserve(data.reserve, 0);
     }
     CORRADE_COMPARE(allocation.called, 1);
@@ -5262,7 +5265,7 @@ void RendererTest::allocateVertexAllocator() {
 
     /* Rendering with enough capacity shouldn't reallocate anything */
     if(data.render) {
-        CORRADE_ITERATION(Utility::format("{}:{}", __FILE__, __LINE__));
+        CORRADE_ITERATION(__FILE__ ":" CORRADE_LINE_STRING);
         renderer.add(shaper, 0.0f, "abc");
         if(data.renderAddOnly) {
             CORRADE_VERIFY(renderer.isRendering());
@@ -5313,7 +5316,7 @@ void RendererTest::allocateVertexAllocator() {
         .prefix(data.textureCoordinateSize)
         .slice(&Vector3::xy);
     if(data.render) {
-        CORRADE_ITERATION(Utility::format("{}:{}", __FILE__, __LINE__));
+        CORRADE_ITERATION(__FILE__ ":" CORRADE_LINE_STRING);
         /* If only add() was called before, there are no vertex data to
            preserve from previous allocations */
         if(data.renderAddOnly) {
@@ -5330,7 +5333,7 @@ void RendererTest::allocateVertexAllocator() {
         CORRADE_COMPARE(renderer.renderingGlyphCount(), 26);
         CORRADE_COMPARE(renderer.renderingRunCount(), 2);
     } else {
-        CORRADE_ITERATION(Utility::format("{}:{}", __FILE__, __LINE__));
+        CORRADE_ITERATION(__FILE__ ":" CORRADE_LINE_STRING);
         allocation.expectedViewSize = 0;
         allocation.expectedVertexCount = data.secondReserve*4;
         renderer.reserve(data.secondReserve, 0);
@@ -5710,7 +5713,7 @@ void RendererTest::addSingleLine() {
 
     Containers::Pair<Range2D, Range1Dui> out;
     if(data.direct) {
-        CORRADE_ITERATION(Utility::format("{}:{}", __FILE__, __LINE__));
+        CORRADE_ITERATION(__FILE__ ":" CORRADE_LINE_STRING);
         CORRADE_COMPARE(data.items.size(), 1);
         auto& item = data.items[0];
         shaper1.sizeMultiplier = item.third();
@@ -5722,7 +5725,7 @@ void RendererTest::addSingleLine() {
             Feature::CharacterVariants66
         });
     } else {
-        CORRADE_ITERATION(Utility::format("{}:{}", __FILE__, __LINE__));
+        CORRADE_ITERATION(__FILE__ ":" CORRADE_LINE_STRING);
         for(std::size_t i = 0; i != data.items.size(); ++i) {
             auto& item = data.items[i];
             CORRADE_ITERATION(item);
@@ -5998,7 +6001,7 @@ void RendererTest::addMultipleLines() {
 
     Containers::Pair<Range2D, Range1Dui> out;
     if(data.direct) {
-        CORRADE_ITERATION(Utility::format("{}:{}", __FILE__, __LINE__));
+        CORRADE_ITERATION(__FILE__ ":" CORRADE_LINE_STRING);
         CORRADE_COMPARE(data.items.size(), 1);
         shaper1.expectedText = "he\nll\n\no";
         out = renderer.render(shaper1, 1.0f, "he\nll\n\no", {
@@ -6010,7 +6013,7 @@ void RendererTest::addMultipleLines() {
             Containers::arrayView(data.items[0].third()),
             TestSuite::Compare::Container);
     } else {
-        CORRADE_ITERATION(Utility::format("{}:{}", __FILE__, __LINE__));
+        CORRADE_ITERATION(__FILE__ ":" CORRADE_LINE_STRING);
         for(std::size_t i = 0; i != data.items.size(); ++i) {
             auto& item = data.items[i];
             CORRADE_ITERATION(Containers::pair(item.first(), item.second()));
@@ -6468,6 +6471,150 @@ void RendererTest::multipleBlocks() {
         9u,
         12u
     }), TestSuite::Compare::Container);
+}
+
+void RendererTest::emptyLines() {
+    struct: AbstractFont {
+        FontFeatures doFeatures() const override { return {}; }
+        bool doIsOpened() const override { return _opened; }
+        void doClose() override { _opened = false; }
+
+        Properties doOpenFile(Containers::StringView, Float) override {
+            _opened = true;
+            return {4.0f, 5.0f, -3.0f, 8.0f, 0};
+        }
+
+        void doGlyphIdsInto(const Containers::StridedArrayView1D<const char32_t>&, const Containers::StridedArrayView1D<UnsignedInt>&) override {
+            CORRADE_FAIL("This shouldn't be called");
+        }
+        Vector2 doGlyphSize(UnsignedInt) override { return {}; }
+        Vector2 doGlyphAdvance(UnsignedInt) override { return {}; }
+
+        Containers::Pointer<AbstractShaper> doCreateShaper() override { return {}; }
+
+        bool _opened = false;
+    } font1;
+    font1.openFile({}, 0.0f);
+
+    struct: AbstractFont {
+        FontFeatures doFeatures() const override { return {}; }
+        bool doIsOpened() const override { return _opened; }
+        void doClose() override { _opened = false; }
+
+        Properties doOpenFile(Containers::StringView, Float) override {
+            _opened = true;
+            return {6.0f, 1.0f, -2.0f, 12.0f, 0};
+        }
+
+        void doGlyphIdsInto(const Containers::StridedArrayView1D<const char32_t>&, const Containers::StridedArrayView1D<UnsignedInt>&) override {
+            CORRADE_FAIL("This shouldn't be called");
+        }
+        Vector2 doGlyphSize(UnsignedInt) override { return {}; }
+        Vector2 doGlyphAdvance(UnsignedInt) override { return {}; }
+
+        Containers::Pointer<AbstractShaper> doCreateShaper() override { return {}; }
+
+        bool _opened = false;
+    } font2;
+    font2.openFile({}, 0.0f);
+
+    struct: AbstractShaper {
+        using AbstractShaper::AbstractShaper;
+
+        UnsignedInt doShape(Containers::StringView, UnsignedInt begin, UnsignedInt end, Containers::ArrayView<const FeatureRange>) override {
+            return end - begin;
+        }
+
+        void doGlyphIdsInto(const Containers::StridedArrayView1D<UnsignedInt>&) const override {
+            CORRADE_FAIL("This shouldn't be called");
+        }
+        void doGlyphOffsetsAdvancesInto(const Containers::StridedArrayView1D<Vector2>&, const Containers::StridedArrayView1D<Vector2>&) const override {
+            CORRADE_FAIL("This shouldn't be called");
+        }
+        void doGlyphClustersInto(const Containers::StridedArrayView1D<UnsignedInt>&) const override {}
+    } shaper1{font1}, shaper2{font2};
+
+    struct: AbstractGlyphCache {
+        using AbstractGlyphCache::AbstractGlyphCache;
+
+        GlyphCacheFeatures doFeatures() const override { return {}; }
+    } glyphCache{PixelFormat::R8Unorm, {16, 16}};
+    glyphCache.addFont(1, &font1);
+    glyphCache.addFont(1, &font2);
+
+    RendererCore renderer{glyphCache};
+
+    renderer.setCursor({-100.0f, 300.0f});
+
+    /* Just a render() call alone will produce an empty rect at the cursor */
+    CORRADE_COMPARE(
+        renderer.render(),
+        Containers::pair(Range2D{{-100.0f, 300.0f}, {-100.0f, 300.0f}}, Range1Dui{}));
+
+    /* Empty text produces a rectangle spanning just the ascent (2.0*5) and
+       descent (-2.0*3) */
+    CORRADE_COMPARE(
+        renderer
+            .setAlignment(Alignment::LineLeft)
+            .render(shaper1, 8.0f, ""),
+        Containers::pair(Range2D{{-100.0f, 294.0f}, {-100.0f, 310.0f}}, Range1Dui{}));
+
+    /* Empty text from two fonts takes the max. The first font has bigger
+       ascent (0.5*5), the second font has bigger descent (-2.0*2). */
+    CORRADE_COMPARE(
+        renderer
+            .add(shaper1, 2.0f, "")
+            .add(shaper2, 12.0f, "")
+            .render(),
+        Containers::pair(Range2D{{-100.0f, 296.0f}, {-100.0f, 302.5f}}, Range1Dui{}));
+
+    /* Same, just different order and alignment to top instead of line */
+    CORRADE_COMPARE(
+        renderer
+            .setAlignment(Alignment::TopLeft)
+            .add(shaper2, 12.0f, "")
+            .add(shaper1, 2.0f, "")
+            .render(),
+        Containers::pair(Range2D{{-100.0f, 293.5f}, {-100.0f, 300.0f}}, Range1Dui{}));
+
+    /* Another empty lines with a single font takes into account the line
+       advance (1.5*8). Resetting the alignment back to line for easier testing
+       but using direction-aware one to verify it's correctly resolved in this
+       case as well. */
+    CORRADE_COMPARE(
+        renderer
+            .setAlignment(Alignment::LineBegin)
+            .render(shaper1, 6.0f, "\n"),
+        Containers::pair(Range2D{{-100.0f, 295.5f - 12.0f}, {-100.0f, 307.5f}}, Range1Dui{}));
+
+    /* Multiple lines should cause multiple advances. Horizontal alignment has
+       no effect on this. */
+    CORRADE_COMPARE(
+        renderer
+            .setAlignment(Alignment::LineRight)
+            .render(shaper1, 6.0f, "\n\n\n\n"),
+        Containers::pair(Range2D{{-100.0f, 295.5f - 4*12.0f}, {-100.0f, 307.5f}}, Range1Dui{}));
+
+    /* Two lines with different fonts should take ascent of the first font (5),
+       line advance of the first font (8) and descent of the second font (-2)
+       into account. Ascent of the second font is 1, which should thus not
+       affect the first line. */
+    CORRADE_COMPARE(
+        renderer
+            .add(shaper1, 4.0f, "")
+            .add(shaper2, 6.0f, "\n")
+            .render(),
+        Containers::pair(Range2D{{-100.0f, 298.0f - 8.0f}, {-100.0f, 305.0f}}, Range1Dui{}));
+
+    /* With the order swapped, the second run should contribute to the first
+       line ascent as well, changing it from 1 to 5. Second line descent is
+       then -3, line advance is taken from the other font as well. */
+    CORRADE_COMPARE(
+        renderer
+            .add(shaper2, 6.0f, "")
+            .add(shaper1, 4.0f, "\n")
+            .render(),
+        Containers::pair(Range2D{{-100.0f, 297.0f - 12.0f}, {-100.0f, 305.0f}}, Range1Dui{}));
 }
 
 template<class T> void RendererTest::indicesVertices() {

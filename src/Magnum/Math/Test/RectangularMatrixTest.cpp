@@ -75,7 +75,7 @@ struct RectangularMatrixTest: TestSuite::Tester {
     void constructCopy();
     void convert();
 
-    void data();
+    void access();
     void row();
 
     void compare();
@@ -144,7 +144,7 @@ RectangularMatrixTest::RectangularMatrixTest() {
               &RectangularMatrixTest::constructCopy,
               &RectangularMatrixTest::convert,
 
-              &RectangularMatrixTest::data,
+              &RectangularMatrixTest::access,
               &RectangularMatrixTest::row,
 
               &RectangularMatrixTest::compare,
@@ -519,7 +519,7 @@ void RectangularMatrixTest::convert() {
     CORRADE_VERIFY(!std::is_convertible<Matrix2x3, Mat2x3>::value);
 }
 
-void RectangularMatrixTest::data() {
+void RectangularMatrixTest::access() {
     Matrix3x4 a;
     Vector4 vector(4.0f, 5.0f, 6.0f, 7.0f);
 
@@ -815,19 +815,19 @@ template<std::size_t size, class T> class BasicMat: public Math::RectangularMatr
     public:
         template<class ...U> constexpr BasicMat(U&&... args): Math::RectangularMatrix<size, size, T>{args...} {}
 
-        MAGNUM_RECTANGULARMATRIX_SUBCLASS_IMPLEMENTATION(size, size, BasicMat<size, T>)
+        _MAGNUM_RECTANGULARMATRIX_SUBCLASS_IMPLEMENTATION(size, size, BasicMat<size, T>)
 };
 
-MAGNUM_MATRIX_OPERATOR_IMPLEMENTATION(BasicMat<size, T>)
+_MAGNUM_MATRIX_OPERATOR_IMPLEMENTATION(BasicMat<size, T>)
 
 template<class T> class BasicMat2x2: public BasicMat<2, T> {
     public:
         template<class ...U> constexpr BasicMat2x2(U&&... args): BasicMat<2, T>{args...} {}
 
-        MAGNUM_RECTANGULARMATRIX_SUBCLASS_IMPLEMENTATION(2, 2, BasicMat2x2<T>)
+        _MAGNUM_RECTANGULARMATRIX_SUBCLASS_IMPLEMENTATION(2, 2, BasicMat2x2<T>)
 };
 
-MAGNUM_MATRIXn_OPERATOR_IMPLEMENTATION(2, BasicMat2x2)
+_MAGNUM_MATRIXn_OPERATOR_IMPLEMENTATION(2, BasicMat2x2)
 
 typedef BasicMat2x2<Float> Mat2x2;
 

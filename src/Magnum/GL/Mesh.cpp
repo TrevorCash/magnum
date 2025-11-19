@@ -205,7 +205,8 @@ struct Mesh::AttributeLayout {
     GLint size() const {
         const GLint size = kindSize >> 2;
         #ifndef MAGNUM_TARGET_GLES
-        if(!size) return GL_BGRA;
+        if(!size)
+            return GL_BGRA;
         #endif
         return size;
     }
@@ -391,17 +392,30 @@ Mesh& Mesh::operator=(Mesh&& other) noexcept {
 
 Mesh::Mesh(const GLuint id, const MeshPrimitive primitive, const ObjectFlags flags): _id{id}, _primitive{primitive}, _flags{flags} {}
 
+#ifndef MAGNUM_TARGET_WEBGL
 inline void Mesh::createIfNotAlready() {
     /* If VAO extension is not available, the following is always true */
-    if(_flags & ObjectFlag::Created) return;
+    if(_flags & ObjectFlag::Created)
+        return;
 
     /* glGen*() does not create the object, just reserves the name. Some
        commands (such as glObjectLabel()) operate with IDs directly and they
        require the object to be created. Binding the VAO finally creates it.
        Also all EXT DSA functions implicitly create it. */
     bindVAO();
-    CORRADE_INTERNAL_ASSERT(_flags & ObjectFlag::Created);
+
+    /* In some cases, such as when this function is called on a object created
+       using wrap(), ObjectFlag::Created might not be set but bindVAO() above
+       was a no-op as the object was already bound somewhere. In that case
+       assume that, since it's bound, it's already created, and we just didn't
+       know. See the wrapCreateIfNotAlready() test for a repro case.
+
+       Note that the branch is done this way instead of an unconditional |= to
+       make code coverage report that this codepath is indeed tested. */
+    if(!(_flags >= ObjectFlag::Created))
+        _flags |= ObjectFlag::Created;
 }
+#endif
 
 #ifndef MAGNUM_TARGET_WEBGL
 Containers::String Mesh::label() {
@@ -1177,6 +1191,16 @@ void Mesh::attributePointerImplementationVAODSA(Mesh& self, AttributeLayout&& at
 
     glVertexArrayAttribBinding(self._id, attribute.location, attribute.location);
     CORRADE_INTERNAL_ASSERT(attributeStride != 0);
+    /* Note that this assumes the buffer is already created (glCreateBuffers(),
+       not glBindBuffer()), if empty, otherwise a GL error or a crash later at
+       draw may occur. See MeshGLTest::addEmptyBuffer() for a repro case,
+       especially important in relation to workarounds that disable DSA for
+       buffers but not meshes. In case of "nv-broken-buffer-dsa" DSA is still
+       used for buffer creation so that's fine, in case of
+       "intel-windows-crazy-broken-buffer-dsa" there's also an accompanying
+       "intel-windows-crazy-broken-vao-dsa" that disables VAO DSA code paths as
+       well so that's fine too. Similar case is with
+       glVertexArrayElementBuffer() below. */
     glVertexArrayVertexBuffer(self._id, attribute.location, attribute.buffer.id(), attributeOffset, attributeStride);
 
     if(attribute.divisor)
@@ -1294,6 +1318,16 @@ void Mesh::bindIndexBufferImplementationVAO(Mesh& self, Buffer& buffer) {
 
 #ifndef MAGNUM_TARGET_GLES
 void Mesh::bindIndexBufferImplementationVAODSA(Mesh& self, Buffer& buffer) {
+    /* Note that this assumes the buffer is already created (glCreateBuffers(),
+       not glBindBuffer()), if empty, otherwise a GL error or a crash later at
+       draw may occur. See MeshGLTest::addEmptyBuffer() for a repro case,
+       especially important in relation to workarounds that disable DSA for
+       buffers but not meshes. In case of "nv-broken-buffer-dsa" DSA is still
+       used for buffer creation so that's fine, in case of
+       "intel-windows-crazy-broken-buffer-dsa" there's also an accompanying
+       "intel-windows-crazy-broken-vao-dsa" that disables VAO DSA code paths as
+       well so that's fine too. Similar case is with
+       glVertexArrayVertexBuffer() above. */
     glVertexArrayElementBuffer(self._id, buffer.id());
 }
 #endif

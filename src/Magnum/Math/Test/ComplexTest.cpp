@@ -67,7 +67,7 @@ struct ComplexTest: TestSuite::Tester {
     void constructCopy();
     void convert();
 
-    void data();
+    void access();
 
     void compare();
     void isNormalized();
@@ -107,6 +107,17 @@ struct ComplexTest: TestSuite::Tester {
     void debug();
 };
 
+using namespace Literals;
+
+/* What's a typedef and not a using differs from the typedefs in root Magnum
+   namespace, or is not present there at all */
+using Magnum::Deg;
+using Magnum::Rad;
+using Magnum::Complex;
+using Magnum::Vector2;
+using Magnum::Matrix3;
+using Magnum::Matrix2x2;
+
 ComplexTest::ComplexTest() {
     addTests({&ComplexTest::construct,
               &ComplexTest::constructIdentity,
@@ -117,7 +128,7 @@ ComplexTest::ComplexTest() {
               &ComplexTest::constructCopy,
               &ComplexTest::convert,
 
-              &ComplexTest::data,
+              &ComplexTest::access,
 
               &ComplexTest::compare,
               &ComplexTest::isNormalized,
@@ -160,15 +171,6 @@ ComplexTest::ComplexTest() {
 
               &ComplexTest::debug});
 }
-
-using Magnum::Deg;
-using Magnum::Rad;
-using Magnum::Complex;
-using Magnum::Vector2;
-using Magnum::Matrix3;
-using Magnum::Matrix2x2;
-
-using namespace Math::Literals;
 
 void ComplexTest::construct() {
     constexpr Complex a = {0.5f, -3.7f};
@@ -289,7 +291,7 @@ void ComplexTest::convert() {
     CORRADE_VERIFY(!std::is_convertible<Complex, Cmpl>::value);
 }
 
-void ComplexTest::data() {
+void ComplexTest::access() {
     constexpr Complex ca{1.5f, -3.5f};
     constexpr Float real = ca.real();
     constexpr Float imaginary = ca.imaginary();

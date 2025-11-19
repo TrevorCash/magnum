@@ -166,6 +166,10 @@ Sdl2Application::Sdl2Application(const Arguments& arguments, NoCreateT):
 {
     Utility::Arguments args{Implementation::windowScalingArguments()};
     #ifdef MAGNUM_TARGET_GL
+    /** @todo this means GL::Context is constructed even with Contextless
+        present, do we actually want that at all? It's just for argument
+        parsing (which affect GL context creation), so maybe separate that from
+        the GL::Context somehow? Chicken and egg... */
     _context.emplace(NoCreate, args, arguments.argc, arguments.argv);
     #else
     /** @todo this is duplicated here, in GlfwApplication and in
@@ -239,7 +243,7 @@ Sdl2Application::Sdl2Application(const Arguments& arguments, NoCreateT):
     #endif
 
     if(SDL_Init(SDL_INIT_VIDEO) < 0) {
-        Error() << "Cannot initialize SDL:" << SDL_GetError();
+        Error{} << "Platform::Sdl2Application: could not initialize SDL:" << SDL_GetError();
         std::exit(1);
     }
 
@@ -1068,6 +1072,11 @@ bool Sdl2Application::mainLoopIteration() {
                         _flags |= Flag::Redraw;
                         #endif
                     } break;
+                    case SDL_WINDOWEVENT_FOCUS_GAINED:
+                    case SDL_WINDOWEVENT_FOCUS_LOST: {
+                        FocusEvent e{event};
+                        event.window.event == SDL_WINDOWEVENT_FOCUS_GAINED ? focusEvent(e) : blurEvent(e);
+                    } break;
                     /* Direct everything that wasn't exposed via a callback to
                        anyEvent(), so users can implement event handling for
                        things not present in the Application APIs */
@@ -1310,6 +1319,16 @@ bool Sdl2Application::mainLoopIteration() {
     return !(_flags & Flag::Exit);
 }
 
+#ifndef CORRADE_TARGET_EMSCRIPTEN
+bool Sdl2Application::isKeyPressed(const Key key) {
+    int count;
+    const Uint8* const state = SDL_GetKeyboardState(&count);
+    const SDL_Scancode scancode = SDL_GetScancodeFromKey(SDL_Keycode(key));
+    CORRADE_INTERNAL_DEBUG_ASSERT(scancode < count);
+    return state[scancode];
+}
+#endif
+
 namespace {
 
 #ifndef CORRADE_TARGET_EMSCRIPTEN
@@ -1443,6 +1462,18 @@ void Sdl2Application::setTextInputRect(const Range2Di& rect) {
     SDL_SetTextInputRect(&r);
 }
 
+#ifndef CORRADE_TARGET_EMSCRIPTEN
+Containers::String Sdl2Application::clipboardText() {
+    return Containers::String{SDL_GetClipboardText(), [](char* const data, std::size_t) {
+        SDL_free(data);
+    }};
+}
+
+void Sdl2Application::setClipboardText(const Containers::StringView text) {
+    SDL_SetClipboardText(Containers::String::nullTerminatedView(text).data());
+}
+#endif
+
 void Sdl2Application::exitEvent(ExitEvent& event) {
     event.setAccepted();
 }
@@ -1460,6 +1491,8 @@ void Sdl2Application::anyEvent(SDL_Event&) {
 }
 
 void Sdl2Application::viewportEvent(ViewportEvent&) {}
+void Sdl2Application::focusEvent(FocusEvent&) {}
+void Sdl2Application::blurEvent(FocusEvent&) {}
 void Sdl2Application::keyPressEvent(KeyEvent&) {}
 void Sdl2Application::keyReleaseEvent(KeyEvent&) {}
 

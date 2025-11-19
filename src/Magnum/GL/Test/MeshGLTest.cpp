@@ -65,6 +65,7 @@ struct MeshGLTest: OpenGLTester {
     void construct();
     void constructMove();
     void wrap();
+    void wrapCreateIfNotAlready();
 
     void destructMovedOutInstance();
 
@@ -142,6 +143,8 @@ struct MeshGLTest: OpenGLTester {
     void setIndexBufferMovedOutInstance();
     template<class T> void setIndexBufferTransferOwnership();
     template<class T> void setIndexBufferRangeTransferOwnership();
+
+    void addEmptyBuffer();
 
     void setIndexOffset();
 
@@ -233,6 +236,14 @@ struct MeshGLTest: OpenGLTester {
     void multiDrawInstancedBaseInstanceNoExtensionAvailable();
     #endif
     #endif
+};
+
+const struct {
+    const char* name;
+    bool indexed;
+} AddEmptyBufferData[]{
+    {"", false},
+    {"indexed", true},
 };
 
 const struct {
@@ -553,6 +564,7 @@ MeshGLTest::MeshGLTest() {
     addTests({&MeshGLTest::construct,
               &MeshGLTest::constructMove,
               &MeshGLTest::wrap,
+              &MeshGLTest::wrapCreateIfNotAlready,
 
               &MeshGLTest::destructMovedOutInstance,
 
@@ -637,9 +649,12 @@ MeshGLTest::MeshGLTest() {
               &MeshGLTest::setIndexBufferTransferOwnership<GL::MeshIndexType>,
               &MeshGLTest::setIndexBufferTransferOwnership<Magnum::MeshIndexType>,
               &MeshGLTest::setIndexBufferRangeTransferOwnership<GL::MeshIndexType>,
-              &MeshGLTest::setIndexBufferRangeTransferOwnership<Magnum::MeshIndexType>,
+              &MeshGLTest::setIndexBufferRangeTransferOwnership<Magnum::MeshIndexType>});
 
-              &MeshGLTest::setIndexOffset,
+    addInstancedTests({&MeshGLTest::addEmptyBuffer},
+        Containers::arraySize(AddEmptyBufferData));
+
+    addTests({&MeshGLTest::setIndexOffset,
 
               &MeshGLTest::indexTypeSetIndexOffsetNotIndexed,
 
@@ -776,6 +791,9 @@ void MeshGLTest::construct() {
         #endif
         {
             CORRADE_VERIFY(mesh.id() > 0);
+            CORRADE_COMPARE_AS(mesh.flags(),
+                ObjectFlag::DeleteOnDestruction,
+                TestSuite::Compare::GreaterOrEqual);
         }
     }
 
@@ -911,6 +929,44 @@ void MeshGLTest::wrap() {
     glDeleteVertexArrays(1, &id);
     #else
     glDeleteVertexArraysOES(1, &id);
+    #endif
+}
+
+void MeshGLTest::wrapCreateIfNotAlready() {
+    #ifndef MAGNUM_TARGET_GLES
+    if(!Context::current().isExtensionSupported<Extensions::ARB::vertex_array_object>())
+        CORRADE_SKIP(Extensions::ARB::vertex_array_object::string() << "is not supported.");
+    #elif defined(MAGNUM_TARGET_GLES2)
+    if(!Context::current().isExtensionSupported<Extensions::OES::vertex_array_object>())
+        CORRADE_SKIP(Extensions::OES::vertex_array_object::string() << "is not supported.");
+    #endif
+
+    #ifndef MAGNUM_TARGET_GLES
+    if(!Context::current().isExtensionSupported<Extensions::ARB::framebuffer_object>())
+        CORRADE_SKIP(Extensions::ARB::framebuffer_object::string() << "is not supported.");
+    #endif
+
+    /* Make an object and ensure it's created */
+    Mesh mesh;
+    mesh.addVertexBuffer(Buffer{}, 0, Attribute<0, Vector3>{});
+    MAGNUM_VERIFY_NO_GL_ERROR();
+    CORRADE_COMPARE(mesh.flags(), ObjectFlag::Created|ObjectFlag::DeleteOnDestruction);
+
+    /* Wrap into another object without ObjectFlag::Created being set, which is
+       a common usage pattern to make non-owning references. Then calling an
+       API that internally does createIfNotAlready() shouldn't assert just
+       because Created isn't set but the object is bound, instead it should
+       just mark it as such when it discovers it. Here the "already bound" case
+       only happens if GL_ARB_direct_state_access is disabled. */
+    Mesh wrapped = Mesh::wrap(mesh.id());
+    CORRADE_COMPARE(wrapped.flags(), ObjectFlags{});
+
+    #ifndef MAGNUM_TARGET_WEBGL
+    wrapped.label();
+    MAGNUM_VERIFY_NO_GL_ERROR();
+    CORRADE_COMPARE(wrapped.flags(), ObjectFlag::Created);
+    #else
+    CORRADE_SKIP("No API that would call createIfNotAlready() on WebGL, can't test.");
     #endif
 }
 
@@ -2681,6 +2737,66 @@ template<class T> void MeshGLTest::setIndexBufferRangeTransferOwnership() {
     }
 
     CORRADE_VERIFY(!glIsBuffer(id));
+}
+
+void MeshGLTest::addEmptyBuffer() {
+    auto&& data = AddEmptyBufferData[testCaseInstanceId()];
+    setTestCaseDescription(data.name);
+
+    /* Tests that adding completely empty buffers (so, in some cases not even
+       created yet, just glGenBuffers()'d) works */
+
+    Buffer vertices{Buffer::TargetHint::Array};
+    Buffer indices{NoCreate};
+    if(data.indexed)
+        indices = Buffer{Buffer::TargetHint::ElementArray};
+
+    /* Verifying two separate attributes while just one is used to ensure the
+       handling isn't somehow special for the second one */
+    Mesh mesh;
+    mesh.addVertexBuffer(vertices, 0,
+            Attribute<0, Float>{},
+            Attribute<1, Float>{})
+        .setCount(0);
+
+    if(data.indexed)
+        mesh.setIndexBuffer(indices, 0, MeshIndexType::UnsignedInt);
+
+    MAGNUM_VERIFY_NO_GL_ERROR();
+
+    /* Framebuffer just so I can call draw() below without risking a GL error
+       due to no default framebuffer */
+    Framebuffer framebuffer{{{}, Vector2i{1}}};
+    Renderbuffer renderbuffer;
+    renderbuffer.setStorage(
+        #ifndef MAGNUM_TARGET_GLES2
+        RenderbufferFormat::RGBA8,
+        #else
+        RenderbufferFormat::RGBA4,
+        #endif
+        Vector2i(1));
+    framebuffer
+        .attachRenderbuffer(Framebuffer::ColorAttachment(0), renderbuffer)
+        .bind();
+
+    MAGNUM_VERIFY_NO_GL_ERROR();
+
+    /* This should do nothing */
+    FloatShader shader{"float", "vec4(valueInterpolated, 0.0, 0.0, 0.0)"};
+    shader.draw(mesh);
+
+    MAGNUM_VERIFY_NO_GL_ERROR();
+
+    /* Filling the buffers and drawing again should also behave. Not interested
+       in the output, just that it doesn't generate any GL errors and doesn't
+       crash either. */
+    vertices.setData({Vector2{}, Vector2{}, Vector2{}});
+    if(data.indexed)
+        indices.setData({0u, 1u, 2u});
+    mesh.setCount(3);
+    shader.draw(mesh);
+
+    MAGNUM_VERIFY_NO_GL_ERROR();
 }
 
 void MeshGLTest::setIndexOffset() {

@@ -805,12 +805,22 @@ class MAGNUM_TEXT_EXPORT AbstractFont: public PluginManager::AbstractPlugin {
         Containers::Optional<Containers::ArrayView<const char>>(*_fileCallback)(const std::string&, InputFileCallbackPolicy, void*){};
         void* _fileCallbackUserData{};
 
+        /* clang-cl on Windows complains about this field being unused if the
+           templated setFileCallback() isn't called. Well, sure, it isn't used
+           in that particular case, but what am I supposed to do?! */
+        #ifdef CORRADE_TARGET_CLANG_CL
+        #pragma GCC diagnostic push
+        #pragma GCC diagnostic ignored "-Wunused-private-field"
+        #endif
         /* Used by the templated version only */
         struct FileCallbackTemplate {
             void(*callback)();
             const void* userData;
         /* GCC 4.8 complains loudly about missing initializers otherwise */
         } _fileCallbackTemplate{nullptr, nullptr};
+        #ifdef CORRADE_TARGET_CLANG_CL
+        #pragma GCC diagnostic pop
+        #endif
 
         Float _size{}, _ascent{}, _descent{}, _lineHeight{};
         UnsignedInt _glyphCount{};
@@ -915,7 +925,19 @@ template<class Callback, class T> void AbstractFont::setFileCallback(Callback ca
     /* Don't try to wrap a null function pointer. Need to cast first because
        MSVC (even 2017) can't apply ! to a lambda. Ugh. */
     const auto callbackPtr = static_cast<Containers::Optional<Containers::ArrayView<const char>>(*)(const std::string&, InputFileCallbackPolicy, T&)>(callback);
-    if(!callbackPtr) return setFileCallback(nullptr);
+    /* With -std=c++17 or higher enabled, GCC says that "warning: the address
+       of <a lambda> will never be NULL". Well of course it won't, but this
+       function can get also a null plain function pointer, it's a goddamn
+       template after all. Shut up. */
+    #if defined(CORRADE_TARGET_GCC) && !defined(CORRADE_TARGET_CLANG) && defined(CORRADE_TARGET_CXX17)
+    #pragma GCC diagnostic push
+    #pragma GCC diagnostic ignored "-Waddress"
+    #endif
+    if(!callbackPtr)
+        return setFileCallback(nullptr);
+    #if defined(CORRADE_TARGET_GCC) && !defined(CORRADE_TARGET_CLANG) && defined(CORRADE_TARGET_CXX17)
+    #pragma GCC diagnostic pop
+    #endif
 
     _fileCallbackTemplate = { reinterpret_cast<void(*)()>(callbackPtr), static_cast<const void*>(&userData) };
     setFileCallback([](const std::string& filename, const InputFileCallbackPolicy flags, void* const userData) {

@@ -32,29 +32,30 @@
 
 #include "Magnum/Image.h"
 #include "Magnum/ImageView.h"
-#include "Magnum/GL/TextureFormat.h"
-#ifdef MAGNUM_BUILD_DEPRECATED
+#if (!defined(MAGNUM_TARGET_GLES) || (defined(MAGNUM_TARGET_GLES2) && !defined(MAGNUM_TARGET_WEBGL))) || defined(MAGNUM_BUILD_DEPRECATED)
 #include "Magnum/PixelFormat.h"
 #endif
+#include "Magnum/Math/Vector2.h"
 #if !defined(MAGNUM_TARGET_GLES) || (defined(MAGNUM_TARGET_GLES2) && !defined(MAGNUM_TARGET_WEBGL))
-#include "Magnum/PixelFormat.h"
 #include "Magnum/GL/Context.h"
 #include "Magnum/GL/Extensions.h"
 #endif
 #if defined(MAGNUM_TARGET_GLES2) && !defined(MAGNUM_TARGET_WEBGL)
 #include "Magnum/GL/PixelFormat.h"
 #endif
+#include "Magnum/GL/TextureFormat.h"
+#include "Magnum/Text/Implementation/glyphCacheGLState.h"
 
 namespace Magnum { namespace Text {
 
-GlyphCacheGL::GlyphCacheGL(const PixelFormat format, const Vector2i& size, const PixelFormat processedFormat, const Vector2i& processedSize, const Vector2i& padding): AbstractGlyphCache{format, size, processedFormat, processedSize, padding} {
+GlyphCacheGL::State::State(const PixelFormat format, const Vector2i& size, const PixelFormat processedFormat, const Vector2i& processedSize, const Vector2i& padding): AbstractGlyphCache::State{format, {size, 1}, processedFormat, processedSize, padding} {
     #ifndef MAGNUM_TARGET_GLES
     if(processedFormat == PixelFormat::R8Unorm)
         MAGNUM_ASSERT_GL_EXTENSION_SUPPORTED(GL::Extensions::ARB::texture_rg);
     #endif
 
     /* Initialize the texture */
-    _texture.setWrapping(GL::SamplerWrapping::ClampToEdge)
+    texture.setWrapping(GL::SamplerWrapping::ClampToEdge)
         .setMinificationFilter(GL::SamplerFilter::Linear)
         .setMagnificationFilter(GL::SamplerFilter::Linear);
 
@@ -81,15 +82,21 @@ GlyphCacheGL::GlyphCacheGL(const PixelFormat format, const Vector2i& size, const
        textureFormat == GL::TextureFormat::SRGB ||
        textureFormat == GL::TextureFormat::RGBA ||
        textureFormat == GL::TextureFormat::SRGBAlpha)
-        _texture.setImage(0, textureFormat, ImageView2D{pixelFormat, GL::PixelType::UnsignedByte, processedSize});
+        texture.setImage(0, textureFormat, ImageView2D{pixelFormat, GL::PixelType::UnsignedByte, processedSize});
     else
-        _texture.setStorage(1, textureFormat, processedSize);
+        texture.setStorage(1, textureFormat, processedSize);
     #else
-    _texture.setStorage(1, GL::textureFormat(processedFormat), processedSize);
+    texture.setStorage(1, GL::textureFormat(processedFormat), processedSize);
     #endif
 }
 
+GlyphCacheGL::GlyphCacheGL(PixelFormat format, const Vector2i& size, PixelFormat processedFormat, const Vector2i& processedSize, const Vector2i& padding): AbstractGlyphCache{Containers::pointer<State>(format, size, processedFormat, processedSize, padding)} {}
+
+GlyphCacheGL::GlyphCacheGL(PixelFormat format, const Vector2i& size, PixelFormat processedFormat, const Vector2i& processedSize): GlyphCacheGL{format, size, processedFormat, processedSize, Vector2i{1}} {}
+
 GlyphCacheGL::GlyphCacheGL(const PixelFormat format, const Vector2i& size, const Vector2i& padding): GlyphCacheGL{format, size, format, size, padding} {}
+
+GlyphCacheGL::GlyphCacheGL(const PixelFormat format, const Vector2i& size): GlyphCacheGL{format, size, Vector2i{1}} {}
 
 #ifdef MAGNUM_BUILD_DEPRECATED
 /* The unconditional Optional unwrap in these two may assert in rare cases.
@@ -104,11 +111,19 @@ GlyphCacheGL::GlyphCacheGL(const Vector2i& size, const Vector2i& padding): Glyph
 GlyphCacheGL::GlyphCacheGL(const Vector2i& size, const Vector2i& processedSize, const Vector2i& padding): GlyphCacheGL{PixelFormat::R8Unorm, size, PixelFormat::R8Unorm, processedSize, padding} {}
 #endif
 
-GlyphCacheGL::GlyphCacheGL(NoCreateT) noexcept: AbstractGlyphCache{NoCreate}, _texture{NoCreate} {}
+GlyphCacheGL::GlyphCacheGL(Containers::Pointer<State>&& state) noexcept: AbstractGlyphCache{Utility::move(state)} {}
+
+GlyphCacheGL::GlyphCacheGL(NoCreateT) noexcept: AbstractGlyphCache{NoCreate} {}
+
+GL::Texture2D& GlyphCacheGL::texture() {
+    return static_cast<State&>(*_state).texture;
+}
 
 GlyphCacheFeatures GlyphCacheGL::doFeatures() const { return {}; }
 
 void GlyphCacheGL::doSetImage(const Vector2i& offset, const ImageView2D& image) {
+    auto& state = static_cast<State&>(*_state);
+
     CORRADE_ASSERT(format() == processedFormat() && size() == processedSize(),
         "Text::GlyphCacheGL::flushImage(): subclass expected to provide a doSetImage() implementation to handle different processed format or size", );
 
@@ -126,11 +141,11 @@ void GlyphCacheGL::doSetImage(const Vector2i& offset, const ImageView2D& image) 
            formatExtra() and everything else from the view afterwards. */
         #ifndef MAGNUM_TARGET_WEBGL
         if(image.format() == PixelFormat::R8Unorm && GL::Context::current().isExtensionSupported<GL::Extensions::EXT::texture_rg>()) {
-            _texture.setSubImage(0, {}, ImageView2D{GL::PixelFormat::Red, GL::PixelType::UnsignedByte, size().xy(), image.data()});
+            state.texture.setSubImage(0, {}, ImageView2D{GL::PixelFormat::Red, GL::PixelType::UnsignedByte, size().xy(), image.data()});
         } else
         #endif
         {
-            _texture.setSubImage(0, {}, ImageView2D{image.format(), size().xy(), image.data()});
+            state.texture.setSubImage(0, {}, ImageView2D{image.format(), size().xy(), image.data()});
         }
         #ifdef MAGNUM_TARGET_WEBGL
         static_cast<void>(offset);
@@ -142,15 +157,23 @@ void GlyphCacheGL::doSetImage(const Vector2i& offset, const ImageView2D& image) 
     #endif
     #if !(defined(MAGNUM_TARGET_GLES2) && defined(MAGNUM_TARGET_WEBGL))
     {
+        /* If EXT_unpack_subimage is supported, use the storage as-is but
+           reset image height to 0 as that only matters with arrays which are
+           not supported on ES2 at all. It's set by AbstractGlyphCache always
+           because with array textures the upload may fail if not set. See
+           GlyphCacheGLTest::setImageArraySingleLayer() for a repro case. */
+        PixelStorage storage{image.storage()};
+        storage.setImageHeight(0);
+
         /* On ES2 if EXT_texture_rg is present, the single-channel texture
            format is Red instead of Luminance */
         #ifdef MAGNUM_TARGET_GLES2
         if(image.format() == PixelFormat::R8Unorm && GL::Context::current().isExtensionSupported<GL::Extensions::EXT::texture_rg>()) {
-            _texture.setSubImage(0, offset, ImageView2D{image.storage(), GL::PixelFormat::Red, GL::PixelType::UnsignedByte, image.size(), image.data()});
+            state.texture.setSubImage(0, offset, ImageView2D{storage, GL::PixelFormat::Red, GL::PixelType::UnsignedByte, image.size(), image.data()});
         } else
         #endif
         {
-            _texture.setSubImage(0, offset, image);
+            state.texture.setSubImage(0, offset, ImageView2D{storage, image.format(), image.size(), image.data()});
         }
     }
     #endif
@@ -172,33 +195,49 @@ void GlyphCacheGL::doSetProcessedImage(const Vector2i& offset, const ImageView2D
     }
     #endif
 
-    texture().setSubImage(0, offset, imageToUse);
+    static_cast<State&>(*_state).texture.setSubImage(0, offset, imageToUse);
 }
 
 #ifndef MAGNUM_TARGET_GLES
 Image3D GlyphCacheGL::doProcessedImage() {
-    Image2D out = _texture.image(0, PixelFormat::R8Unorm);
-    return Image3D{out.format(), {out.size(), 1}, out.release()};
+    Image2D out = static_cast<State&>(*_state).texture.image(0, processedFormat());
+    /* Explicitly query size before calling release() to ensure the compiler
+       doesn't call first release() and then size() if they'd be in a single
+       expression, resulting in an image of zero dimensions */
+    const Vector3i size{out.size(), 1};
+    return Image3D{out.format(), size, out.release()};
 }
 #endif
 
 #ifndef MAGNUM_TARGET_GLES2
-GlyphCacheArrayGL::GlyphCacheArrayGL(const PixelFormat format, const Vector3i& size, const PixelFormat processedFormat, const Vector2i& processedSize, const Vector2i& padding): AbstractGlyphCache{format, size, processedFormat, processedSize, padding} {
+GlyphCacheArrayGL::State::State(const PixelFormat format, const Vector3i& size, const PixelFormat processedFormat, const Vector2i& processedSize, const Vector2i& padding): AbstractGlyphCache::State{format, size, processedFormat, processedSize, padding} {
     #ifndef MAGNUM_TARGET_GLES
     if(processedFormat == PixelFormat::R8Unorm)
         MAGNUM_ASSERT_GL_EXTENSION_SUPPORTED(GL::Extensions::ARB::texture_rg);
     #endif
 
     /* Initialize the texture */
-    _texture.setWrapping(GL::SamplerWrapping::ClampToEdge)
+    texture.setWrapping(GL::SamplerWrapping::ClampToEdge)
         .setMinificationFilter(GL::SamplerFilter::Linear)
         .setMagnificationFilter(GL::SamplerFilter::Linear)
         .setStorage(1, GL::textureFormat(processedFormat), {processedSize, size.z()});
 }
 
+GlyphCacheArrayGL::GlyphCacheArrayGL(PixelFormat format, const Vector3i& size, PixelFormat processedFormat, const Vector2i& processedSize, const Vector2i& padding): AbstractGlyphCache{Containers::pointer<State>(format, size, processedFormat, processedSize, padding)} {}
+
+GlyphCacheArrayGL::GlyphCacheArrayGL(PixelFormat format, const Vector3i& size, PixelFormat processedFormat, const Vector2i& processedSize): GlyphCacheArrayGL{format, size, processedFormat, processedSize, Vector2i{1}} {}
+
 GlyphCacheArrayGL::GlyphCacheArrayGL(const PixelFormat format, const Vector3i& size, const Vector2i& padding): GlyphCacheArrayGL{format, size, format, size.xy(), padding} {}
 
-GlyphCacheArrayGL::GlyphCacheArrayGL(NoCreateT) noexcept: AbstractGlyphCache{NoCreate}, _texture{NoCreate} {}
+GlyphCacheArrayGL::GlyphCacheArrayGL(const PixelFormat format, const Vector3i& size): GlyphCacheArrayGL{format, size, Vector2i{1}} {}
+
+GlyphCacheArrayGL::GlyphCacheArrayGL(Containers::Pointer<State>&& state) noexcept: AbstractGlyphCache{Utility::move(state)} {}
+
+GlyphCacheArrayGL::GlyphCacheArrayGL(NoCreateT) noexcept: AbstractGlyphCache{NoCreate} {}
+
+GL::Texture2DArray& GlyphCacheArrayGL::texture() {
+    return static_cast<State&>(*_state).texture;
+}
 
 GlyphCacheFeatures GlyphCacheArrayGL::doFeatures() const { return {}; }
 
@@ -206,8 +245,18 @@ void GlyphCacheArrayGL::doSetImage(const Vector3i& offset, const ImageView3D& im
     CORRADE_ASSERT(format() == processedFormat() && size() == processedSize(),
         "Text::GlyphCacheArrayGL::flushImage(): subclass expected to provide a doSetImage() implementation to handle different processed format or size", );
 
-    _texture.setSubImage(0, offset, image);
+    static_cast<State&>(*_state).texture.setSubImage(0, offset, image);
 }
+
+void GlyphCacheArrayGL::doSetProcessedImage(const Vector3i& offset, const ImageView3D& image) {
+    static_cast<State&>(*_state).texture.setSubImage(0, offset, image);
+}
+
+#ifndef MAGNUM_TARGET_GLES
+Image3D GlyphCacheArrayGL::doProcessedImage() {
+    return static_cast<State&>(*_state).texture.image(0, processedFormat());
+}
+#endif
 #endif
 
 }}

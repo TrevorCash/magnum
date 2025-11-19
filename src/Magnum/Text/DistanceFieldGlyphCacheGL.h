@@ -27,7 +27,7 @@
 */
 
 /** @file
- * @brief Class @ref Magnum::Text::DistanceFieldGlyphCacheGL
+ * @brief Class @ref Magnum::Text::DistanceFieldGlyphCacheGL, @ref Magnum::Text::DistanceFieldGlyphCacheArrayGL
  * @m_since_latest
  */
 
@@ -35,7 +35,6 @@
 
 #ifdef MAGNUM_TARGET_GL
 #include "Magnum/Text/GlyphCacheGL.h"
-#include "Magnum/TextureTools/DistanceFieldGL.h"
 
 namespace Magnum { namespace Text {
 
@@ -43,31 +42,33 @@ namespace Magnum { namespace Text {
 @brief OpenGL glyph cache with distance field rendering
 @m_since_latest
 
-Unlike the base @ref GlyphCacheGL, this class converts each binary image to a
-distance field. It's possible to only use this cache for monochrome glyphs as
-the internal texture format is single-channel.
+Extends @ref GlyphCacheGL by processing rendered glyphs to a signed distance
+field texture using @ref TextureTools::DistanceFieldGL, allowing them to be
+drawn at different sizes and with various transformations without aliasing
+artifacts. @ref DistanceFieldGlyphCacheArrayGL is then using a
+@ref GL::Texture2DArray instead of a @ref GL::Texture2D. It's possible to only
+use this cache for monochrome glyphs as the internal texture format is
+single-channel.
 
 @section Text-DistanceFieldGlyphCacheGL-usage Usage
 
 In order to create a distance field glyph cache, the font has to be loaded at a
 size significantly larger than what the resulting text will be. The distance
-field conversion process then converts the input to a fraction of its size
-again, transferring the the extra spatial resolution to distance values. The
-distance values are then used to render an arbitrarily sized text without it
-being jaggy at small sizes and blurry when large.
+field conversion, then converts the input to a fraction of its size again,
+transferring the the extra spatial resolution to distance values. The distance
+values are then used to render an arbitrarily sized text without it being jaggy
+at small sizes and blurry when large.
 
 The process requires three input parameters, size of the source image, size of
 the resulting glyph cache image and a radius for the distance field creation.
-The ratio between the input and output image size is usually four or eight
-times, and the size of the font should match the larger size. So, for example,
-if a @cpp {128, 128} @ce @ref GlyphCacheGL was filled with a 12 pt font, a
-@cpp {1024, 1024} @ce source image for the distance field should use a 96 pt
-font. The radius should then be chosen so it's at least one or two pixels in
-the scaled-down result, so in this case at least 8. Values less than that will
-result in aliasing artifacts. Very high radius values are needed only if
-outlining, thinning, thickening or shadow effects will be used when rendering,
-using them leads to precision loss when the distance field is stored in 8-bit
-channels.
+Their relation and effect on output quality and memory use is described in
+detail in @ref TextureTools-DistanceFieldGL-parameters "TextureTools::DistanceFieldGL docs".
+In short, the ratio between the input and output image size is usually four or
+eight times, and the size of the font should match the larger size. So, for
+example, if a @cpp {128, 128} @ce @ref GlyphCacheGL would be filled with a 12
+pt font, a @cpp {512, 512} @ce source image for the distance field should use a
+48 pt font. The radius should then be chosen so it's at least one or two pixels
+in the scaled-down result, so in this case at least @cpp 4 @ce:
 
 @snippet Text-gl.cpp DistanceFieldGlyphCacheGL-usage
 
@@ -113,17 +114,18 @@ class MAGNUM_TEXT_EXPORT DistanceFieldGlyphCacheGL: public GlyphCacheGL {
          * @brief Constructor
          * @param size              Size of the source image
          * @param processedSize     Resulting distance field texture size
-         * @param radius            Distance field computation radius
+         * @param radius            Distance field calculation radius
          *
-         * See @ref TextureTools::DistanceField for more information about the
-         * parameters. Size restrictions from it apply here as well, in
+         * See @ref TextureTools::DistanceFieldGL for more information about
+         * the parameters. Size restrictions from it apply here as well, in
          * particular the ratio of @p size and @p processedSize is expected to
          * be a multiple of 2.
          *
          * Sets the @ref processedFormat() to @ref PixelFormat::R8Unorm, if
-         * available. On OpenGL ES 3.0+ and WebGL 2 uses  always. On desktop
-         * OpenGL requires @gl_extension{ARB,texture_rg} (part of OpenGL 3.0),
-         * on ES2 uses  @gl_extension{EXT,texture_rg} if available and uses
+         * available. On OpenGL ES 3.0+ and WebGL 2 uses
+         * @ref PixelFormat::R8Unorm always. On desktop OpenGL requires
+         * @gl_extension{ARB,texture_rg} (part of OpenGL 3.0), on ES2 uses
+         * @gl_extension{EXT,texture_rg} if available and uses
          * @ref PixelFormat::RGB8Unorm as fallback if not, on WebGL 1 uses
          * @ref PixelFormat::RGB8Unorm always.
          */
@@ -145,6 +147,12 @@ class MAGNUM_TEXT_EXPORT DistanceFieldGlyphCacheGL: public GlyphCacheGL {
          */
         explicit DistanceFieldGlyphCacheGL(NoCreateT) noexcept;
 
+        /**
+         * @brief Distance field calculation radius
+         * @m_since_latest
+         */
+        UnsignedInt radius() const;
+
         #ifdef MAGNUM_BUILD_DEPRECATED
         /**
          * @brief Distance field texture size
@@ -154,9 +162,7 @@ class MAGNUM_TEXT_EXPORT DistanceFieldGlyphCacheGL: public GlyphCacheGL {
          * texture.
          * @m_deprecated_since_latest Use @ref processedSize() instead.
          */
-        CORRADE_DEPRECATED("use processedSize() instead") Vector2i distanceFieldTextureSize() const {
-            return processedSize().xy();
-        }
+        CORRADE_DEPRECATED("use processedSize() instead") Vector2i distanceFieldTextureSize() const;
 
         /**
          * @brief Set a distance field cache image
@@ -171,11 +177,92 @@ class MAGNUM_TEXT_EXPORT DistanceFieldGlyphCacheGL: public GlyphCacheGL {
         #endif
 
     private:
+        struct State;
+
         MAGNUM_TEXT_LOCAL GlyphCacheFeatures doFeatures() const override;
         MAGNUM_TEXT_LOCAL void doSetImage(const Vector2i& offset, const ImageView2D& image) override;
-
-        TextureTools::DistanceFieldGL _distanceField;
 };
+
+#ifndef MAGNUM_TARGET_GLES2
+/**
+@brief OpenGL array glyph cache with distance field rendering
+@m_since_latest
+
+Like @ref DistanceFieldGlyphCacheGL, but backed by a @ref GL::Texture2DArray
+instead of @ref GL::Texture2D. See the @ref AbstractGlyphCache class
+documentation for information about setting up a glyph cache instance and
+filling it with glyphs, and @ref DistanceFieldGlyphCacheGL for details specific
+to distance field processing and used internal texture format. The setup
+differs from @ref DistanceFieldGlyphCacheGL only in specifying one extra
+dimension for size:
+
+@snippet Text-gl.cpp DistanceFieldGlyphCacheArrayGL-usage
+
+Assuming a @ref RendererGL is used with this cache for rendering the text, its
+@relativeref{RendererGL,mesh()} can be then drawn using
+@ref Shaders::DistanceFieldVectorGL that has
+@ref Shaders::DistanceFieldVectorGL::Flag::TextureArrays enabled, together with
+binding @ref texture() for drawing:
+
+@snippet Text-gl.cpp DistanceFieldGlyphCacheArrayGL-usage-draw
+
+@requires_gl30 Extension @gl_extension{EXT,texture_array}
+@requires_gles30 Texture arrays are not available in OpenGL ES 2.0.
+@requires_webgl20 Texture arrays are not available in WebGL 1.0.
+
+@note This class is available only if Magnum is compiled with
+    @ref MAGNUM_TARGET_GL enabled (done by default). See @ref building-features
+    for more information.
+*/
+class MAGNUM_TEXT_EXPORT DistanceFieldGlyphCacheArrayGL: public GlyphCacheArrayGL {
+    public:
+        /**
+         * @brief Constructor
+         * @param size              Size of the source image
+         * @param processedSize     Resulting distance field texture size.
+         *      Depth of the resulting texture is @cpp size.z() @ce.
+         * @param radius            Distance field calculation radius
+         *
+         * See @ref TextureTools::DistanceFieldGL for more information about
+         * the parameters. Size restrictions from it apply here as well, in
+         * particular the ratio of @cpp size.xy() @ce and @p processedSize is
+         * expected to be a multiple of 2.
+         *
+         * Sets the @ref processedFormat() to @ref PixelFormat::R8Unorm, if
+         * available. On OpenGL ES 3.0+ and WebGL 2 uses
+         * @ref PixelFormat::R8Unorm always. On desktop OpenGL requires
+         * @gl_extension{ARB,texture_rg} (part of OpenGL 3.0), on ES2 uses
+         * @gl_extension{EXT,texture_rg} if available and uses
+         * @ref PixelFormat::RGB8Unorm as fallback if not, on WebGL 1 uses
+         * @ref PixelFormat::RGB8Unorm always.
+         */
+        explicit DistanceFieldGlyphCacheArrayGL(const Vector3i& size, const Vector2i& processedSize, UnsignedInt radius);
+
+        /**
+         * @brief Construct without creating the internal state and the OpenGL texture object
+         *
+         * The constructed instance is equivalent to moved-from state, i.e. no
+         * APIs can be safely called on the object. Useful in cases where you
+         * will overwrite the instance later anyway. Move another object over
+         * it to make it useful.
+         *
+         * This function can be safely used for constructing (and later
+         * destructing) objects even without any OpenGL context being active.
+         * However note that this is a low-level and a potentially dangerous
+         * API, see the documentation of @ref NoCreate for alternatives.
+         */
+        explicit DistanceFieldGlyphCacheArrayGL(NoCreateT) noexcept;
+
+        /** @brief Distance field calculation radius */
+        UnsignedInt radius() const;
+
+    private:
+        struct State;
+
+        MAGNUM_TEXT_LOCAL GlyphCacheFeatures doFeatures() const override;
+        MAGNUM_TEXT_LOCAL void doSetImage(const Vector3i& offset, const ImageView3D& image) override;
+};
+#endif
 
 }}
 #else

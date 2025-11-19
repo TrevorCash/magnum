@@ -20,32 +20,40 @@ executors:
   ubuntu-20_04:
     machine:
       image: ubuntu-2004:2024.11.1
-  # Anything below 13.4.1 (and all x86 variants) are deprecated as of June 28th
-  # 2024
-  xcode-13_4:
+  # Images below 14.0.1 (and all x86 variants) are removed as of Nov 7, 2025
+  xcode-14_0:
     macos:
-      xcode: 13.4.1
+      xcode: 14.0.1
     resource_class: macos.m1.medium.gen1
-  emscripten1:
+  # Used by the static macOS build, to build against static MoltenVK. It
+  # requires Xcode 14+ as 13 suffers from undefined _objc_msgSend$ symbols:
+  #   https://stackoverflow.com/questions/73992337/flutter-build-is-ios-error-xcode-undefined-symbol-objc-msgsend
+  # Then, linking to *.xcframework is only supported since CMake 3.28, before
+  # that one has to pass the whole path to the *.a library:
+  #   https://gitlab.kitware.com/cmake/cmake/-/issues/21752
+  # The Xcode 14.0.1 image has only CMake 3.26, 15.0.0 has 3.27.
+  xcode-15_1:
+    macos:
+      xcode: 15.1.0
+    resource_class: macos.m1.medium.gen1
+  emscripten:
     docker:
-    # 1.39.0 is the oldest on Docker. Anything before 1.39.2 is useless as emar
-    # randomly asserts: https://github.com/emscripten-core/emscripten/pull/9742
-    # Then, anything before 1.39.6 is useless as well because emar has a
-    # filesystem race and randomly complains that a file doesn't exist:
-    # https://github.com/mosra/magnum/issues/413,
-    # https://github.com/emscripten-core/emscripten/pull/10161
-    - image: emscripten/emsdk:1.39.6-upstream
+    #  See Corrade's package/ci/circleci.yml
+    # for more information.
+    - image: emscripten/emsdk:2.0.16
   emscripten2:
     docker:
-    # Used by the webgl2 job. 2.0.17 is the first version that exposes
-    # glGetBufferSubData() so GLES3 tests can read buffer data without having
-    # to check the Emscripten version. 2.0.17 dies midway compiling however, so
-    # using some newer version. 2.0.18 to 2.0.24 then fails due to an
-    # unresolved malloc dependency of glGetString() (!!!), in 2.0.25 it
-    # mysteriously disappears. See https://github.com/mosra/magnum/issues/507.
-    # 2.0.27 is then the first that adds timestamps to events, which are needed
-    # internally by touch events.
-    - image: emscripten/emsdk:2.0.27
+    # 2.0.16 is the oldest on Docker that isn't based on Debian Buster which
+    # started 404ing as of 2025-07-13. However, as usual, it doesn't work, so
+    # bumping to 2.0.26 that was known to work previously. See Corrade's
+    # package/ci/circleci.yml for more information.
+    - image: emscripten/emsdk:2.0.26
+  emscripten3:
+    docker:
+    # Used by the webgl2 job. 2.0.27 is the first that adds timestamps to
+    # events, which are needed internally by touch events, but making sure the
+    # version 3 is tested also.
+    - image: emscripten/emsdk:3.0.0
   android-29:
     machine:
       image: android:2021.10.1
@@ -268,6 +276,20 @@ commands:
           wget https://ci.magnum.graphics/vulkan-loader-1.2.153-<< parameters.build >>.zip
           unzip vulkan-loader-1.2.153-<< parameters.build >>.zip
 
+  install-static-moltenvk:
+    parameters:
+      version:
+        type: string
+        default: "1.3.0"
+    steps:
+    - run:
+        name: Install static MoltenVK << parameters.version >>
+        command: |
+          mkdir -p $HOME/deps/lib && cd $HOME/deps
+          wget -nc --no-check-certificate https://github.com/KhronosGroup/MoltenVK/releases/download/v<< parameters.version >>/MoltenVK-macos.tar
+          tar --strip-components=1 -xf MoltenVK-macos.tar
+          mv MoltenVK/static/MoltenVK.xcframework $HOME/deps/lib
+
   setup-null-openal-driver:
     steps:
     - run:
@@ -286,22 +308,27 @@ commands:
           if [ "$BUILD_STATIC" != "ON" ]; then export BUILD_STATIC=OFF; fi
           if [ "$BUILD_DEPRECATED" != "OFF" ]; then export BUILD_DEPRECATED=ON; fi
           if [ "$BUILD_APPLICATIONS" != "OFF" ]; then export BUILD_APPLICATIONS=ON; fi
+          if [ "$TARGET_EGL" != "ON" ]; then export TARGET_EGL=OFF; fi
           if [ "$TARGET_GLES2" == "ON" ]; then export TARGET_GLES3=OFF; fi
           if [ "$TARGET_GLES2" == "OFF" ]; then export TARGET_GLES3=ON; fi
           ./package/ci/<< parameters.script >>
 
   lcov:
+    parameters:
+      extra:
+        type: string
+        default: ""
     steps:
     - run:
         name: Collect code coverage
         # Keep in sync with PKBUILD-coverage and appveyor-desktop-{,mingw}.bat,
         # please
         command: |
-          lcov $LCOV_EXTRA_OPTS --directory . --capture --output-file coverage.info > /dev/null
-          lcov $LCOV_EXTRA_OPTS --extract coverage.info "*/src/Magnum*/*" --output-file coverage.info > /dev/null
-          lcov $LCOV_EXTRA_OPTS --remove coverage.info "*/MagnumExternal/*" --output-file coverage.info > /dev/null
-          lcov $LCOV_EXTRA_OPTS --remove coverage.info "*/Test/*" --output-file coverage.info > /dev/null
-          lcov $LCOV_EXTRA_OPTS --remove coverage.info "*/build/src/*" --output-file coverage.info > /dev/null
+          lcov << parameters.extra >> --directory . --capture --output-file coverage.info > /dev/null
+          lcov << parameters.extra >> --extract coverage.info "*/src/Magnum*/*" --output-file coverage.info > /dev/null
+          lcov << parameters.extra >> --remove coverage.info "*/MagnumExternal/*" --output-file coverage.info > /dev/null
+          lcov << parameters.extra >> --remove coverage.info "*/Test/*" --output-file coverage.info > /dev/null
+          lcov << parameters.extra >> --remove coverage.info "*/build/src/*" --output-file coverage.info > /dev/null
     # Official docs say "token not needed for public repos", in reality not
     # using the token is "extremely flakey". What's best is that if the upload
     # fails, the damn thing exits with a success error code, and nobody cares:
@@ -331,8 +358,9 @@ jobs:
     executor: ubuntu-18_04
     environment:
       CMAKE_CXX_FLAGS: --coverage
-      LCOV_EXTRA_OPTS: --gcov-tool /usr/bin/gcov-4.8
       CONFIGURATION: Debug
+      # STUPID yml interprets unquoted ON as a boolean
+      TARGET_EGL: "ON"
       EXTRA_OPTS: >
         -DMAGNUM_WITH_GLXAPPLICATION=ON
         -DMAGNUM_WITH_XEGLAPPLICATION=ON
@@ -355,13 +383,22 @@ jobs:
     - setup-null-openal-driver
     - build:
         script: unix-desktop.sh
-    - lcov
+    - lcov:
+        extra: --gcov-tool /usr/bin/gcov-4.8
 
   linux-arm64:
     executor: arm64
     environment:
       CMAKE_CXX_FLAGS: --coverage
       CONFIGURATION: Debug
+      # The ARM64 job is a machine job, not a VM, which means running GL tests
+      # will get more expensive. But it's a newer Ubuntu version, meaning it
+      # could provide better coverage than the base job, so enabling EGL to run
+      # the tests. OTOH, the ASan and TSan jobs have them disabled, so the GLX
+      # code paths are tested there. (Also STUPID yml interprets unquoted ON as
+      # a boolean.)
+      # TODO switch to OFF when the main job is upgraded to a newer OS version
+      TARGET_EGL: "ON"
       EXTRA_OPTS: >
         -DMAGNUM_WITH_GLXAPPLICATION=ON
         -DMAGNUM_WITH_XEGLAPPLICATION=ON
@@ -384,7 +421,6 @@ jobs:
     executor: ubuntu-18_04
     environment:
       CMAKE_CXX_FLAGS: --coverage
-      LCOV_EXTRA_OPTS: --gcov-tool /usr/bin/gcov-4.8
       CONFIGURATION: Debug
     steps:
     - install-base-linux:
@@ -399,13 +435,13 @@ jobs:
         build: ubuntu-18.04
     - build:
         script: unix-desktop-vulkan.sh
-    - lcov
+    - lcov:
+        extra: --gcov-tool /usr/bin/gcov-4.8
 
   linux-gles2:
     executor: ubuntu-18_04
     environment:
       CMAKE_CXX_FLAGS: --coverage
-      LCOV_EXTRA_OPTS: --gcov-tool /usr/bin/gcov-4.8
       CONFIGURATION: Debug
       # TODO enable also GlxApplication, WindowlessGlxApplication and
       # GlxContext once CMake 3.10+ is used to test correct libGLES + libGLX
@@ -428,17 +464,15 @@ jobs:
     - install-gcc-4_8
     - install-cmake:
         version: "3.5.2"
-    - install-swiftshader-gles:
-        build: ubuntu-18.04
     - build:
         script: unix-desktop-gles.sh
-    - lcov
+    - lcov:
+        extra: --gcov-tool /usr/bin/gcov-4.8
 
   linux-gles3:
     executor: ubuntu-18_04
     environment:
       CMAKE_CXX_FLAGS: --coverage
-      LCOV_EXTRA_OPTS: --gcov-tool /usr/bin/gcov-4.8
       CONFIGURATION: Debug
       # TODO enable also GlxApplication, WindowlessGlxApplication and
       # GlxContext once CMake 3.10+ is used to test correct libGLES + libGLX
@@ -461,11 +495,10 @@ jobs:
     - install-gcc-4_8
     - install-cmake:
         version: "3.5.2"
-    - install-swiftshader-gles:
-        build: ubuntu-18.04
     - build:
         script: unix-desktop-gles.sh
-    - lcov
+    - lcov:
+        extra: --gcov-tool /usr/bin/gcov-4.8
 
   linux-static:
     executor: ubuntu-18_04
@@ -487,8 +520,9 @@ jobs:
         -DMAGNUM_SCENECONVERTER_STATIC_PLUGINS=Magnum::AnySceneImporter;Magnum::AnySceneConverter;Magnum::ObjImporter
         -DMAGNUM_IMAGECONVERTER_STATIC_PLUGINS=Magnum::AnyImageImporter;Magnum::AnyImageConverter;Magnum::TgaImporter;Magnum::TgaImageConverter
       CMAKE_CXX_FLAGS: --coverage
-      LCOV_EXTRA_OPTS: --gcov-tool /usr/bin/gcov-4.8
       CONFIGURATION: Debug
+      # STUPID yml interprets unquoted ON as a boolean
+      TARGET_EGL: "ON"
     steps:
     # libidn11 needed by CMake
     - install-base-linux:
@@ -505,7 +539,8 @@ jobs:
     - setup-null-openal-driver
     - build:
         script: unix-desktop.sh
-    - lcov
+    - lcov:
+        extra: --gcov-tool /usr/bin/gcov-4.8
 
   linux-nondeprecated:
     executor: ubuntu-18_04
@@ -514,6 +549,8 @@ jobs:
       BUILD_DEPRECATED: "OFF"
       CMAKE_CXX_FLAGS: -DCORRADE_NO_ASSERT
       CONFIGURATION: Release
+      # STUPID yml interprets unquoted ON as a boolean
+      TARGET_EGL: "ON"
       EXTRA_OPTS: >
         -DMAGNUM_WITH_GLXAPPLICATION=ON
         -DMAGNUM_WITH_XEGLAPPLICATION=ON
@@ -547,6 +584,17 @@ jobs:
       BUILD_APPLICATIONS: "OFF"
       CMAKE_CXX_FLAGS: -fsanitize=address
       CONFIGURATION: Debug
+      # llvmpipe on Mesa 20 on 18.04 seems to be leaking somewhere, reporting
+      # two 56 byte leaks from calloc in <unknown module>, so not suppressible
+      # in any way. Not reproducible with Mesa 25 Intel, Mesa 25 llvmpipe has
+      # random GLX leaks, so I guess the driver is just in a perpetual state of
+      # disrepair. Additionally it reports an ODR violation for
+      # GL::defaultFramebuffer due to complex yet-unresolved reasons explained
+      # in https://github.com/mosra/magnum/pull/565. (Also STUPID yml
+      # interprets unquoted OFF as a boolean.)
+      # TODO retry when upgrading to a newer OS version or when that PR is
+      #   merged
+      TARGET_EGL: "OFF"
       EXTRA_OPTS: >
         -DMAGNUM_WITH_GLXAPPLICATION=ON
         -DMAGNUM_WITH_XEGLAPPLICATION=ON
@@ -588,6 +636,11 @@ jobs:
       BUILD_APPLICATIONS: "OFF"
       CMAKE_CXX_FLAGS: -fsanitize=thread
       CONFIGURATION: Debug
+      # The TSan job is a (more expensive) machine job, not a VM, so don't run
+      # the GL tests there (and thus do at least a compile test for the GLX
+      # codepath).
+      # TODO in case it can ever be made a VM again, switch those on
+      TARGET_EGL: "OFF"
       EXTRA_OPTS: >
         -DMAGNUM_WITH_GLXAPPLICATION=ON
         -DMAGNUM_WITH_XEGLAPPLICATION=ON
@@ -616,7 +669,7 @@ jobs:
         script: unix-desktop.sh
 
   macos-gl:
-    executor: xcode-13_4
+    executor: xcode-14_0
     environment:
       CMAKE_CXX_FLAGS: --coverage
       CONFIGURATION: Debug
@@ -624,6 +677,7 @@ jobs:
         -DMAGNUM_WITH_WINDOWLESSCGLAPPLICATION=ON
         -DMAGNUM_WITH_CGLCONTEXT=ON
     steps:
+    # Tests with dynamic MoltenVK, macos-static tests the static version
     - install-base-macos:
         extra: sdl2 glfw molten-vk
     - build:
@@ -631,7 +685,7 @@ jobs:
     - lcov
 
   macos-gles3:
-    executor: xcode-13_4
+    executor: xcode-14_0
     environment:
       CMAKE_CXX_FLAGS: --coverage
       CONFIGURATION: Debug
@@ -650,7 +704,7 @@ jobs:
     - lcov
 
   macos-vulkan:
-    executor: xcode-13_4
+    executor: xcode-14_0
     environment:
       CMAKE_CXX_FLAGS: --coverage
       CONFIGURATION: Debug
@@ -666,7 +720,8 @@ jobs:
     - lcov
 
   macos-static:
-    executor: xcode-13_4
+    # Static MoltenVK needs newer Xcode and CMake
+    executor: xcode-15_1
     environment:
       # STUPID yml interprets unquoted ON as a boolean
       BUILD_STATIC: "ON"
@@ -676,42 +731,55 @@ jobs:
         -DMAGNUM_WITH_WINDOWLESSCGLAPPLICATION=ON
         -DMAGNUM_WITH_CGLCONTEXT=ON
         -DMAGNUM_SCENECONVERTER_STATIC_PLUGINS=Magnum::AnySceneImporter;Magnum::ObjImporter
+      # For some reason on the 15.1 image OpenAL hangs on startup. Skip those
+      # tests.
+      EXTRA_EXCLUDED_TESTS: "|ALTest"
       CMAKE_CXX_FLAGS: --coverage
       CONFIGURATION: Debug
     steps:
+    # macos-gl tests with dynamic MoltenVK
     - install-base-macos:
-        extra: sdl2 glfw molten-vk
+        extra: sdl2 glfw wget
+    - install-static-moltenvk
     - build:
         script: unix-desktop.sh
-    - lcov
+    # For some reason newer lcov produces random consistency errors, like the
+    # one in package/archlinux/PKGBUILD. Not the case with Xcode 13.4 image,
+    # only here.
+    - lcov:
+        extra: --ignore-errors inconsistent,gcov
 
   emscripten-webgl1:
-    executor: emscripten1
+    executor: emscripten2
+    # Deliberately *not* setting NODEJS_EXECUTABLE here to verify that the
+    # build correctly skips WASM SIMD tests for Node.js 14. WASM SIMD is then
+    # tested in the job below.
     environment:
       # STUPID yml interprets unquoted ON as a boolean
       TARGET_GLES2: "ON"
     steps:
     - install-base-linux
-    # With a Debug build, 16+ is causing OOMs. Release was fine with 24.
+    # With a Debug build, 8+ is causing OOMs. Release was fine with 24.
     - cap-ninja-jobs:
-        count: 8
+        count: 4
     - build:
         script: emscripten.sh
 
   emscripten-webgl2:
-    executor: emscripten2
+    executor: emscripten3
     environment:
       # STUPID yml interprets unquoted OFF as a boolean
       TARGET_GLES2: "OFF"
-      # emsdk forces the PATH to prefer its own nodejs, so explicitly force
-      # /usr/bin/node to be used by CMake
+      # Use Node.js 15 to be able to verify WASM SIMD codepaths. emsdk forces
+      # the PATH to prefer its own nodejs, so explicitly force /usr/bin/node to
+      # be used by CMake.
       EXTRA_OPTS: >
         -DNODEJS_EXECUTABLE=/usr/bin/node
     steps:
     - install-base-linux:
         extra: curl
     - install-nodejs
-    # With a Debug build, 8+ is causing OOMs. Release was fine with 24.
+      # With a Debug build, 8+ is causing OOMs. Release was fine with 24.
     - cap-ninja-jobs:
         count: 4
     - build:
@@ -766,7 +834,7 @@ jobs:
         script: android-x86-vulkan.sh
 
   ios-gles3:
-    executor: xcode-13_4
+    executor: xcode-14_0
     environment:
       # STUPID yml interprets unquoted ON as a boolean
       TARGET_GLES2: "OFF"

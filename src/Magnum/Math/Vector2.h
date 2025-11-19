@@ -6,6 +6,7 @@
     Copyright © 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019,
                 2020, 2021, 2022, 2023, 2024, 2025
               Vladimír Vondruš <mosra@centrum.cz>
+    Copyright © 2022 Stanislaw Halik <sthalik@misaki.pl>
 
     Permission is hereby granted, free of charge, to any person obtaining a
     copy of this software and associated documentation files (the "Software"),
@@ -171,7 +172,7 @@ template<class T> class Vector2: public Vector<2, T> {
          *
          * @see @ref r()
          */
-        T& x() { return Vector<2, T>::_data[0]; }
+        CORRADE_CONSTEXPR14 T& x() { return Vector<2, T>::_data[0]; }
         constexpr const T& x() const { return Vector<2, T>::_data[0]; } /**< @overload */
 
         /**
@@ -179,7 +180,7 @@ template<class T> class Vector2: public Vector<2, T> {
          *
          * @see @ref g()
          */
-        T& y() { return Vector<2, T>::_data[1]; }
+        CORRADE_CONSTEXPR14 T& y() { return Vector<2, T>::_data[1]; }
         constexpr const T& y() const { return Vector<2, T>::_data[1]; } /**< @overload */
 
         /**
@@ -188,7 +189,7 @@ template<class T> class Vector2: public Vector<2, T> {
          *
          * Equivalent to @ref x().
          */
-        T& r() { return Vector<2, T>::_data[0]; }
+        CORRADE_CONSTEXPR14 T& r() { return Vector<2, T>::_data[0]; }
         /**
          * @overload
          * @m_since_latest
@@ -196,12 +197,12 @@ template<class T> class Vector2: public Vector<2, T> {
         constexpr const T& r() const { return Vector<2, T>::_data[0]; }
 
         /**
-         * @brief Y component
+         * @brief G component
          * @m_since_latest
          *
          * Equivalent to @ref y().
          */
-        T& g() { return Vector<2, T>::_data[1]; }
+        CORRADE_CONSTEXPR14 T& g() { return Vector<2, T>::_data[1]; }
         /**
          * @overload
          * @m_since_latest
@@ -238,14 +239,14 @@ template<class T> class Vector2: public Vector<2, T> {
         #endif
         T aspectRatio() const { return x()/y(); }
 
-        MAGNUM_VECTOR_SUBCLASS_IMPLEMENTATION(2, Vector2)
+        _MAGNUM_VECTOR_SUBCLASS_IMPLEMENTATION(2, Vector2)
 
     private:
         template<class U> friend U cross(const Vector2<U>&, const Vector2<U>&);
 };
 
 #ifdef CORRADE_MSVC2015_COMPATIBILITY
-MAGNUM_VECTORn_OPERATOR_IMPLEMENTATION(2, Vector2)
+_MAGNUM_VECTORn_OPERATOR_IMPLEMENTATION(2, Vector2)
 #endif
 
 namespace Implementation {

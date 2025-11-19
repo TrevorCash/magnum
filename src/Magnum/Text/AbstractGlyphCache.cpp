@@ -26,18 +26,15 @@
 
 #include "AbstractGlyphCache.h"
 
-#include <Corrade/Containers/Array.h>
 #include <Corrade/Containers/GrowableArray.h>
 #include <Corrade/Containers/EnumSet.hpp>
 #include <Corrade/Containers/Optional.h>
-#include <Corrade/Containers/Triple.h>
 #include <Corrade/Containers/StridedArrayView.h>
+#include <Corrade/Containers/Triple.h>
 
-#include "Magnum/Image.h"
 #include "Magnum/ImageView.h"
-#include "Magnum/PixelFormat.h"
 #include "Magnum/Math/Range.h"
-#include "Magnum/TextureTools/Atlas.h"
+#include "Magnum/Text/Implementation/abstractGlyphCacheState.h"
 
 #ifdef MAGNUM_BUILD_DEPRECATED
 #include <Corrade/Containers/ArrayViewStl.h>
@@ -70,74 +67,31 @@ Debug& operator<<(Debug& debug, const GlyphCacheFeatures value) {
     });
 }
 
-struct AbstractGlyphCache::State {
-    explicit State(PixelFormat format, const Vector3i& size, PixelFormat processedFormat, const Vector2i& processedSize, const Vector2i& padding): image{format, size, Containers::Array<char>{ValueInit, 4*((pixelFormatSize(format)*size.x() + 3)/4)*size.y()*size.z()}}, atlas{size}, processedFormat{processedFormat}, processedSize{processedSize}, padding{padding} {
-        /* Flags are currently cleared as well, will be enabled back in a later
-           step once the behavior is specified (with negative ranges) and
-           Math::join() is fixed to handle those correctly. */
-        atlas.setPadding(padding)
-             .clearFlags(TextureTools::AtlasLandfillFlag::RotatePortrait|
-                         TextureTools::AtlasLandfillFlag::RotateLandscape);
-    }
-
-    Image3D image;
-    TextureTools::AtlasLandfill atlas;
-
-    PixelFormat processedFormat;
-    Vector2i processedSize;
-    Vector2i padding;
-
-    /* 0/4 bytes free */
-
-    /* First element is glyph position relative to a point on the baseline,
-       second layer in the texture atlas, third a region in the atlas
-       slice. Index of the item is ID of the glyph in the cache, refered to
-       from the fontGlyphMapping array. Index 0 is reserved for an invalid
-       glyph. */
-    Containers::Array<Containers::Triple<Vector2i, Int, Range2Di>> glyphs;
-    /* `fontRanges[i]` to `fontRanges[i + 1]` is the range in
-       `fontGlyphMapping` containing a mapping for glyphs from font `i`,
-       `fontGlyphMapping[fontRanges[i]] + j` is then mapping from glyph ID `j`
-       from font `i` to index in the `glyphs` array, or is 0 if given
-       glyph isn't present in the cache (which then maps to the invalid
-       glyph). */
-    struct Font {
-        UnsignedInt offset;
-        /* 4 bytes free on 64b, but not so critical I think */
-        const AbstractFont* pointer;
-    };
-    Containers::Array<Font> fonts;
-    /* With an assumption that majority of font glyphs get put into a cache,
-       this achieves O(1) mapping from a font ID + font-specific glyph ID pair
-       to a cache-global glyph ID with far less overhead than a hashmap would,
-       and much less memory used as well compared to storing a key, value and a
-       hash for each mapping entry.
-
-       Another assumption is that there's no more than 64k glyphs in total,
-       which makes the mapping save half memory compared to storing 32-bit
-       ints. 64K glyphs is enough to fill a 4K texture with 16x16 glyphs, which
-       seems enough for now. It however might get reached at some point in
-       practice, in which case the type would simply get changed to a 32-bit
-       one (and the assertion in addGlyph() then removed). */
-    Containers::Array<UnsignedShort> fontGlyphMapping;
-};
-
-AbstractGlyphCache::AbstractGlyphCache(const PixelFormat format, const Vector3i& size, const PixelFormat processedFormat, const Vector2i& processedSize, const Vector2i& padding) {
+AbstractGlyphCache::State::State(const PixelFormat format, const Vector3i& size, const PixelFormat processedFormat, const Vector2i& processedSize, const Vector2i& padding): image{format, size, Containers::Array<char>{ValueInit, 4*((pixelFormatSize(format)*size.x() + 3)/4)*size.y()*size.z()}}, atlas{NoCreate}, processedFormat{processedFormat}, processedSize{processedSize}, padding{padding} {
     CORRADE_ASSERT(size.product(),
         "Text::AbstractGlyphCache: expected non-zero size, got" << Debug::packed << size, );
     CORRADE_ASSERT(processedSize.product(),
         "Text::AbstractGlyphCache: expected non-zero processed size, got" << Debug::packed << processedSize, );
 
-    /* Creating the state only after the assert as the AtlasLandfill would
-       assert on zero size as well */
-    _state.emplace(format, size, processedFormat, processedSize, padding);
+    /* Creating the AtlasLandfill only after the assert as it'd assert on zero
+       size too. Flags are currently cleared as well, will be enabled back in a
+       later step once the behavior is specified (with negative ranges) and
+       Math::join() is fixed to handle those correctly. */
+    (atlas = TextureTools::AtlasLandfill{size})
+        .setPadding(padding)
+        .clearFlags(TextureTools::AtlasLandfillFlag::RotatePortrait|
+                    TextureTools::AtlasLandfillFlag::RotateLandscape);
 
     /* Default invalid glyph -- empty / zero-area */
-    arrayAppend(_state->glyphs, InPlaceInit);
+    arrayAppend(glyphs, InPlaceInit);
 
     /* There are no fonts yet */
-    arrayAppend(_state->fonts, InPlaceInit, 0u, nullptr);
+    arrayAppend(fonts, InPlaceInit, 0u, nullptr);
 }
+
+AbstractGlyphCache::State::~State() = default;
+
+AbstractGlyphCache::AbstractGlyphCache(const PixelFormat format, const Vector3i& size, const PixelFormat processedFormat, const Vector2i& processedSize, const Vector2i& padding): _state{InPlaceInit, format, size, processedFormat, processedSize, padding} {}
 
 AbstractGlyphCache::AbstractGlyphCache(const PixelFormat format, const Vector3i& size, const PixelFormat processedFormat, const Vector2i& processedSize): AbstractGlyphCache{format, size, processedFormat, processedSize, Vector2i{1}} {}
 
@@ -158,6 +112,8 @@ AbstractGlyphCache::AbstractGlyphCache(const Vector2i& size, const Vector2i& pad
 
 AbstractGlyphCache::AbstractGlyphCache(const Vector2i& size): AbstractGlyphCache{PixelFormat::R8Unorm, size, Vector2i{1}} {}
 #endif
+
+AbstractGlyphCache::AbstractGlyphCache(Containers::Pointer<State>&& state) noexcept: _state{Utility::move(state)} {}
 
 AbstractGlyphCache::AbstractGlyphCache(NoCreateT) noexcept {}
 
@@ -410,16 +366,19 @@ void AbstractGlyphCache::flushImage(const Range3Di& range) {
     const Vector3i paddedMax = Math::min(size(),
         range.max() + Vector3i{padding(), 0});
 
+    /* In case a subclass doesn't support image slicing (such as GlyphCacheGL
+       on WebGL 1), it'll set the image as a whole without the storage
+       parameters. In case it doesn't support 3D images (such as GlyphCacheGL
+       on GLES2), it'll clear the row length. OTOH, image height needs to be
+       set even in case of single-layer array images to avoid errors on certain
+       platforms. See GlyphCacheGLTest::setImageArraySingleLayer() for a repro
+       case. */
     /** @todo ugh have slicing on images directly already */
-    PixelStorage storage;
-    storage.setRowLength(state.image.size().x())
-        .setSkip(paddedMin);
-    /* Set image height only if it's an array glyph cache, as otherwise it'd
-       cause errors on ES2 that doesn't support this pixel storage state */
-    if(state.image.size().z() != 1)
-        storage.setImageHeight(state.image.size().y());
     doSetImage(paddedMin, ImageView3D{
-        storage,
+        PixelStorage{}
+            .setRowLength(state.image.size().x())
+            .setImageHeight(state.image.size().y())
+            .setSkip(paddedMin),
         state.image.format(),
         paddedMax - paddedMin,
         state.image.data()});

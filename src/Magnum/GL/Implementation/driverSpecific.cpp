@@ -192,14 +192,21 @@ constexpr Containers::StringView KnownWorkarounds[]{
    query in bits instead of bytes */
 "nv-compressed-block-size-in-bits"_s,
 
-/* NVidia drivers (358.16) report different compressed image size for cubemaps
-   based on whether the texture is immutable or not and not based on whether
-   I'm querying all faces (ARB_DSA) or a single face (non-DSA, EXT_DSA) */
-"nv-cubemap-inconsistent-compressed-image-size"_s,
-
 /* NVidia drivers (358.16) return only the first slice of compressed cube map
    image when querying all six slices using the ARB_DSA API */
 "nv-cubemap-broken-full-compressed-image-query"_s,
+
+/* NVidia drivers (575.64, but likely also any before) behave wrong when
+   uploading compressed 2D cubemap subimages when
+    - a DSA API is used,
+    - the cubemap doesn't have immutable storage,
+    - the query is done to client memory and not a buffer,
+    - *and* non-zero compressed block size is set in pixel storage
+   With just any of the four missing, it works well. As it's too restrictive to
+   require users to either always use setStorage() for cubemaps or to always
+   upload full slices, the workaround is simply to use the classic non-DSA
+   codepath. See CubeMapGLTest::compressedSubImage() for a repro case. */
+"nv-cubemap-broken-dsa-compressed-subimage-upload"_s,
 
 /* NVidia drivers return 0 when asked for GL_CONTEXT_PROFILE_MASK, so it needs
    to be worked around by asking for GL_ARB_compatibility */
@@ -223,16 +230,36 @@ constexpr Containers::StringView KnownWorkarounds[]{
 
 /* On NV driver 572.83 and likely 566.24 as well, DSA buffer APIs don't work.
    This was reported on Windows with a NVIDIA RTX 2000 ADA generation graphics
-   card, and downgrading to 556.39 fixes that. On Arch, RTX 3050 and 570.86 it
-   doesn't happen. Not sure if it's really specific to that GPU generation or
-   it's just a regression in the platform-independent GL frontend that affects
-   only some cards somehow.
+   card, and downgrading to 556.39 fixes that. A similar issue was reported
+   with A3000 on Windows. On Arch, RTX 3050 and 570.86 it doesn't happen. Not
+   sure if it's really specific to that GPU generation or it's just a
+   regression in the platform-independent GL frontend that affects only some
+   cards somehow.
 
    The behavior is similar to the one explained below in the
    "intel-windows-crazy-broken-buffer-dsa" workaround (ImGui rendering
    flickering a lot), but as I cannot reproduce locally I'm not doing the same
    investigation. Yet at least. */
 "nv-broken-buffer-dsa"_s,
+#endif
+
+#ifndef MAGNUM_TARGET_WEBGL
+/* On NV drivers (reproducible on both Linux and Windows and versions 570, 537,
+   so likely any version), a call to DSA glInvalidateNamedFramebufferData()
+   invalidates the currently bound *draw* framebuffer instead of the one
+   specified, but only if the framebuffer to be invalidated is currently bound
+   *read* framebuffer (how?! why there is such a weird interaction??).
+
+   In a non-DSA code path, if glInvalidateFramebufferData() is called with
+   GL_READ_FRAMEBUFFER, it still clears the GL_DRAW_FRAMEBUFFER instead. The
+   workaround is thus to not use the strangely cursed DSA code path at all and
+   for the non-DSA code always bind & use GL_DRAW_FRAMEBUFFER.
+
+   The same bug plagues the SubData variant as well, and even the
+   glDiscardFramebufferEXT() from the ancient EXT_discard_framebuffer ES2
+   extension. Fully commented repro case is in the
+   FramebufferGLTest::invalidateAffectsDrawFramebufferNvidia() test. */
+"nv-framebuffer-invalidation-wants-draw-binding"_s,
 #endif
 
 #ifndef MAGNUM_TARGET_GLES
@@ -433,8 +460,10 @@ constexpr Containers::StringView KnownWorkarounds[]{
    any relevant changelog entry and unfortunately the previous version I had
    was only 23.3.5, so it could be anything in between. My hunch is that it's
    due to some new code that deals with framebuffer compression and which was
-   only correctly cleaned up in the non-DSA code path. Or something. See also
-   "intel-windows-broken-dsa-framebuffer-clear" above. */
+   only correctly cleaned up in the non-DSA code path. Or something. Does not
+   seem to happen on version 25 anymore. It might have been fixed earlier
+   already but enabling it for all version 24 patch versions because that's
+   easiest. See also "intel-windows-broken-dsa-framebuffer-clear" above. */
 "mesa-broken-dsa-framebuffer-clear"_s,
 #endif
 
@@ -490,14 +519,16 @@ constexpr Containers::StringView KnownWorkarounds[]{
    bother with some binary search, which needs extra testing effort. */
 Containers::StringView findWorkaround(Containers::StringView workaround) {
     for(Containers::StringView i: KnownWorkarounds)
-        if(workaround == i) return i;
+        if(workaround == i)
+            return i;
     return {};
 }
 
 }
 
 auto Context::detectedDriver() -> DetectedDrivers {
-    if(_detectedDrivers) return *_detectedDrivers;
+    if(_detectedDrivers)
+        return *_detectedDrivers;
 
     _detectedDrivers = DetectedDrivers{};
 
@@ -595,7 +626,7 @@ auto Context::detectedDriver() -> DetectedDrivers {
         /* Otherwise try to detect a D3D ANGLE backend by querying line width.
            It's always exactly just 1 on D3D, usually (but not always) more on
            GL, not sure about Metal. So this is not a 100% match. Sources:
-           http://stackoverflow.com/a/20149090 and http://webglreport.com */
+           https://stackoverflow.com/a/20149090 and https://webglreport.com */
         else {
             Range1Di range;
             glGetIntegerv(GL_ALIASED_LINE_WIDTH_RANGE, range.data());
@@ -653,7 +684,8 @@ bool Context::isDriverWorkaroundDisabled(const Containers::StringView workaround
        compare just data pointers instead of the whole string as we store only
        the views in the KnownWorkarounds list. */
     for(const auto& i: _driverWorkarounds)
-        if(i.first().data() == found.data()) return i.second();
+        if(i.first().data() == found.data())
+            return i.second();
     arrayAppend(_driverWorkarounds, InPlaceInit, found, false);
     return false;
 }
@@ -689,7 +721,8 @@ void Context::setupDriverWorkarounds() {
         #endif
         const Int firefoxVersion = EM_ASM_INT({
             var match = navigator.userAgent.match(/Firefox\\\\/(\\\\d+)/);
-            if(match) return match[1]|0; /* coerce to an int (remember asm.js?) */
+            if(match)
+                return match[1]|0; /* coerce to an int (remember asm.js?) */
             return 0;
         });
         #pragma GCC diagnostic pop

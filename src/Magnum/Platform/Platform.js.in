@@ -26,7 +26,7 @@
 
 /* JavaScript called by C++ code in EmscriptenApplication and Sdl2Application.
    Doing it this way instead of having it inline with EM_ASM(), because this
-   provides an actually usable way of expressing  dependencies. With EM_ASM()
+   provides an actually usable way of expressing dependencies. With EM_ASM()
    one would instead have to pass
     -s EXPORTED_FUNCTIONS=[...]
    to the linker, and OF COURSE there still isn't a way to combine multiple of
@@ -50,7 +50,7 @@
    recognize #ifndef, tells me to use #if if I attempt to use #ifdef, and then
    while it does what's expected on 3.1.34, on 3.1.35 it fails on
     ReferenceError: STRUCT_INFO is not defined
-   Ourageously stupid. All of this. So what I do instead is passing this file
+   Outrageously stupid. All of this. So what I do instead is passing this file
    through configure_file() and replacing MagnumPlatform_EMSCRIPTEN_3135_ONLY
    with a // on older versions. */
 
@@ -141,7 +141,6 @@ mergeInto(LibraryManager.library, {
         };
         window.requestAnimationFrame(drawEvent);
     },
-
 });
 
 // kate: hl javascript

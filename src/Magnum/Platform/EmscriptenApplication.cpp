@@ -220,6 +220,10 @@ EmscriptenApplication::EmscriptenApplication(const Arguments& arguments, NoCreat
 {
     Utility::Arguments args{Implementation::windowScalingArguments()};
     #ifdef MAGNUM_TARGET_GL
+    /** @todo this means GL::Context is constructed even with Contextless
+        present, do we actually want that at all? It's just for argument
+        parsing (which affect GL context creation), so maybe separate that from
+        the GL::Context somehow? Chicken and egg... */
     _context.emplace(NoCreate, args, arguments.argc, arguments.argv);
     #else
     /** @todo this is duplicated here, in Sdl2Application and in
@@ -248,10 +252,18 @@ EmscriptenApplication::EmscriptenApplication(const Arguments& arguments, NoCreat
 EmscriptenApplication::~EmscriptenApplication() {
     #ifdef MAGNUM_TARGET_GL
     /* Destroy Magnum context first to avoid it potentially accessing the
-       now-destroyed GL context after */
+       now-destroyed GL context after. If the application was created with
+       WindowFlag::Contextless set, the optional is still populated but with
+       _context->tryCreate() not set yet. The only way to check whether it's
+       actually created is to check for version, consistently with the assert
+       in the GL tryCreate() implementation below. */
+    bool hasContext = _context->version() != GL::Version::None;
     _context = Containers::NullOpt;
 
-    emscripten_webgl_destroy_context(_glContext);
+    /* Destroy WebGL context only if there actually was one */
+    CORRADE_INTERNAL_ASSERT(hasContext == !!_glContext);
+    if(hasContext)
+        emscripten_webgl_destroy_context(_glContext);
     #endif
 }
 
@@ -626,6 +638,17 @@ void EmscriptenApplication::setupCallbacks(bool resizable) {
         };
         emscripten_set_resize_callback(target, this, false, cb);
     }
+
+    emscripten_set_focus_callback(_canvasTarget.data(), this, false, ([](int, const EmscriptenFocusEvent* event, void* userData) -> EM_BOOL {
+        FocusEvent e{*event};
+        static_cast<EmscriptenApplication*>(userData)->focusEvent(e);
+        return true;
+    }));
+    emscripten_set_blur_callback(_canvasTarget.data(), this, false, ([](int, const EmscriptenFocusEvent* event, void* userData) -> EM_BOOL {
+        FocusEvent e{*event};
+        static_cast<EmscriptenApplication*>(userData)->blurEvent(e);
+        return true;
+    }));
 
     /* Done this way instead of passing the lambda inline so it can have the
        #if inside. Because, apparently, emscripten_set_mousedown_callback() is
@@ -1040,6 +1063,8 @@ void EmscriptenApplication::setTextInputRect(const Range2Di&) {
 }
 
 void EmscriptenApplication::viewportEvent(ViewportEvent&) {}
+void EmscriptenApplication::focusEvent(FocusEvent&) {}
+void EmscriptenApplication::blurEvent(FocusEvent&) {}
 void EmscriptenApplication::keyPressEvent(KeyEvent&) {}
 void EmscriptenApplication::keyReleaseEvent(KeyEvent&) {}
 

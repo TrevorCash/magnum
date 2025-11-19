@@ -24,6 +24,10 @@
     If you need the deinlined symbols to be exported from a shared library,
     `#define MAGNUM_EXPORT` as appropriate.
 
+    v2020.06-3290-g454e9 (2025-04-11)
+    -   Include guard for the implementation part to prevent double definitions
+    -   Cleanup and unification of SFINAE code, it's now done in template args
+        as that's simpler for the compiler
     v2020.06-3128-g47b22 (2025-01-07)
     -   Initial release
 
@@ -67,6 +71,17 @@
 // TODO ColorBatch once it's more useful
 #include "Magnum/Math/FunctionsBatch.h"
 #include "Magnum/Math/PackingBatch.h"
-#ifdef MAGNUM_MATH_BATCH_IMPLEMENTATION
+/* The extra guard has to be here to prevent double definitions in cases like
+
+    #define MAGNUM_MATH_BATCH_IMPLEMENTATION
+    #include <MagnumMathBatch.hpp>
+    #include <SomeOtherLib.h>
+
+   where a hypothetical SomeOtherLib.h contains `#include <MagnumMathBatch.hpp>`
+   again. Note that even the stb_* libs don't handle this -- including them
+   twice with the implementation macro defined *will* lead to double
+   definitions. */
+#if defined(MAGNUM_MATH_BATCH_IMPLEMENTATION) && !defined(MagnumMathBatch_hpp_implementation)
+#define MagnumMathBatch_hpp_implementation
 #include "Magnum/Math/PackingBatch.cpp"
 #endif

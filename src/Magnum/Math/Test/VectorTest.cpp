@@ -76,9 +76,10 @@ struct VectorTest: TestSuite::Tester {
 
     void isZeroFloat();
     void isZeroInteger();
+    void isZeroHalf();
     void isNormalized();
 
-    void data();
+    void access();
 
     void promotedNegated();
     void addSubtract();
@@ -89,7 +90,9 @@ struct VectorTest: TestSuite::Tester {
     void modulo();
     void bitwise();
 
-    void compare();
+    void compareFloat();
+    void compareInteger();
+    void compareHalf();
     void compareComponentWise();
 
     void dot();
@@ -126,19 +129,23 @@ struct VectorTest: TestSuite::Tester {
     void debugPropagateFlags();
 };
 
+using namespace Literals;
+
 /* What's a typedef and not a using differs from the typedefs in root Magnum
    namespace */
 using Magnum::Constants;
 using Magnum::Rad;
+using Magnum::BitVector3;
+using Magnum::BitVector4;
 typedef Vector<2, Float> Vector2;
 typedef Vector<2, Half> Vector2h;
 typedef Vector<3, Float> Vector3;
 typedef Vector<4, Float> Vector4;
 typedef Vector<4, Half> Vector4h;
 typedef Vector<4, Int> Vector4i;
+typedef Vector<3, Half> Vector3h;
+typedef Vector<3, Int> Vector3i;
 typedef Vector<2, Int> Vector2i;
-
-using namespace Literals;
 
 VectorTest::VectorTest() {
     addTests({&VectorTest::construct,
@@ -158,9 +165,10 @@ VectorTest::VectorTest() {
 
               &VectorTest::isZeroFloat,
               &VectorTest::isZeroInteger,
+              &VectorTest::isZeroHalf,
               &VectorTest::isNormalized,
 
-              &VectorTest::data,
+              &VectorTest::access,
 
               &VectorTest::promotedNegated,
               &VectorTest::addSubtract,
@@ -171,7 +179,9 @@ VectorTest::VectorTest() {
               &VectorTest::modulo,
               &VectorTest::bitwise,
 
-              &VectorTest::compare,
+              &VectorTest::compareFloat,
+              &VectorTest::compareInteger,
+              &VectorTest::compareHalf,
               &VectorTest::compareComponentWise,
 
               &VectorTest::dot,
@@ -221,7 +231,7 @@ void VectorTest::constructFromData() {
 }
 
 void VectorTest::constructPad() {
-    constexpr Vector<2, Float> a{1.0f, -1.0f};
+    constexpr Vector2 a{1.0f, -1.0f};
     constexpr Vector4 b = Vector4::pad(a);
     constexpr Vector4 c = Vector4::pad(a, 5.0f);
     CORRADE_COMPARE(b, Vector4(1.0f, -1.0f, 0.0f, 0.0f));
@@ -415,14 +425,33 @@ void VectorTest::convert() {
 }
 
 void VectorTest::isZeroFloat() {
-    CORRADE_VERIFY(!Vector3(0.01f, 0.0f, 0.0f).isZero());
-    CORRADE_VERIFY(Vector3(0.0f, Math::TypeTraits<float>::epsilon()/2.0f, 0.0f).isZero());
+    /* Zero vector is zero */
     CORRADE_VERIFY(Vector3(0.0f, 0.0f, 0.0f).isZero());
+
+    /* Small vector is not */
+    CORRADE_VERIFY(!Vector3(0.01f, 0.0f, 0.0f).isZero());
+
+    /* Should behave the same as comparison to a zero Vector3 */
+    CORRADE_VERIFY(Vector3(0.0f, Math::TypeTraits<float>::epsilon()*0.9f, 0.0f).isZero());
+    CORRADE_VERIFY(Vector3(0.0f, Math::TypeTraits<float>::epsilon()*0.9f, 0.0f) == Vector3{});
+
+    CORRADE_VERIFY(!Vector3(0.0f, Math::TypeTraits<float>::epsilon(), 0.0f).isZero());
+    CORRADE_VERIFY(Vector3(0.0f, Math::TypeTraits<float>::epsilon(), 0.0f) != Vector3{});
 }
 
 void VectorTest::isZeroInteger() {
-    CORRADE_VERIFY(!Math::Vector<3, Int>{0, 1, 0}.isZero());
-    CORRADE_VERIFY(Math::Vector<3, Int>{0, 0, 0}.isZero());
+    CORRADE_VERIFY(!Vector3i{0, 1, 0}.isZero());
+    CORRADE_VERIFY(Vector3i{0, 0, 0}.isZero());
+}
+
+void VectorTest::isZeroHalf() {
+    /* For half-floats the comparison is exact as the type is so coarse that
+       any fuzzy comparison wouldn't make sense. In other words, even with a
+       component less than 32-bit-float epsilon it's still reported as
+       non-zero. */
+    CORRADE_VERIFY(Float(0.000005_h) < Math::TypeTraits<Float>::epsilon());
+    CORRADE_VERIFY(!Vector3h{0.0_h, 0.000005_h, 0.0_h}.isZero());
+    CORRADE_VERIFY(Vector3h{0.0_h, 0.0_h, 0.0_h}.isZero());
 }
 
 void VectorTest::isNormalized() {
@@ -430,7 +459,7 @@ void VectorTest::isNormalized() {
     CORRADE_VERIFY(Vector3(0.0f, 1.0f, 0.0f).isNormalized());
 }
 
-void VectorTest::data() {
+void VectorTest::access() {
     Vector4 a(4.0f, 5.0f, 6.0f, 7.0f);
     a[2] = 1.0f;
     a[3] = 1.5f;
@@ -456,18 +485,27 @@ void VectorTest::data() {
     CORRADE_COMPARE(Containers::arraySize(ca.data()), 4);
 }
 
-void VectorTest::compare() {
+void VectorTest::compareFloat() {
     CORRADE_VERIFY(Vector4(1.0f, -3.5f, 5.0f, -10.0f) == Vector4(1.0f + TypeTraits<Float>::epsilon()/2, -3.5f, 5.0f, -10.0f));
     CORRADE_VERIFY(Vector4(1.0f, -1.0f, 5.0f, -10.0f) != Vector4(1.0f, -1.0f + TypeTraits<Float>::epsilon()*2, 5.0f, -10.0f));
+}
 
+void VectorTest::compareInteger() {
     CORRADE_VERIFY(Vector4i(1, -3, 5, -10) == Vector4i(1, -3, 5, -10));
     CORRADE_VERIFY(Vector4i(1, -3, 5, -10) != Vector4i(1, -2, 5, -10));
 }
 
-void VectorTest::compareComponentWise() {
-    typedef BitVector<3> BitVector3;
-    typedef BitVector<4> BitVector4;
+void VectorTest::compareHalf() {
+    /* For half-floats the comparison is exact as the type is so coarse that
+       any fuzzy comparison wouldn't make sense. In other words, even with a
+       component less than 32-bit-float epsilon it's still reported as
+       non-zero. */
+    CORRADE_VERIFY(Float(0.000005_h) < Math::TypeTraits<Float>::epsilon());
+    CORRADE_VERIFY(Vector4h{1.0_h, 0.0_h, -3.5_h, 5.0_h} != Vector4h{1.0_h, 0.000005_h, -3.5_h, 5.0_h});
+    CORRADE_VERIFY(Vector4h{1.0_h, 0.0_h, -3.5_h, 5.0_h} == Vector4h{1.0_h, 0.0_h, -3.5_h, 5.0_h});
+}
 
+void VectorTest::compareComponentWise() {
     Vector4 a{1.0f, -3.5f, 5.0f, -10.0f};
     Vector4 b{1.0f + TypeTraits<Float>::epsilon()/2, -3.5f, 5.0f - TypeTraits<Float>::epsilon()*2, -10.0f};
     Vector4 c{1.0f + TypeTraits<Float>::epsilon()*2, -3.5f, 5.0f - TypeTraits<Float>::epsilon()*10, -10.0f};
@@ -896,11 +934,11 @@ template<class T> class BasicVec2: public Math::Vector<2, T> {
     public:
         template<class ...U> constexpr BasicVec2(U&&... args): Math::Vector<2, T>{args...} {}
 
-        MAGNUM_VECTOR_SUBCLASS_IMPLEMENTATION(2, BasicVec2)
+        _MAGNUM_VECTOR_SUBCLASS_IMPLEMENTATION(2, BasicVec2)
 };
 
 #ifdef CORRADE_MSVC2015_COMPATIBILITY
-MAGNUM_VECTORn_OPERATOR_IMPLEMENTATION(2, BasicVec2)
+_MAGNUM_VECTORn_OPERATOR_IMPLEMENTATION(2, BasicVec2)
 #endif
 
 typedef BasicVec2<Float> Vec2;

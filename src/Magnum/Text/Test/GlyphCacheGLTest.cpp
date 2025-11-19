@@ -36,12 +36,16 @@
 #ifdef MAGNUM_TARGET_GLES
 #include "Magnum/DebugTools/TextureImage.h"
 #endif
-#if defined(MAGNUM_TARGET_GLES2) && !defined(MAGNUM_TARGET_WEBGL)
 #include "Magnum/GL/Context.h"
 #include "Magnum/GL/Extensions.h"
+#if defined(MAGNUM_TARGET_GLES2) && !defined(MAGNUM_TARGET_WEBGL)
 #include "Magnum/GL/PixelFormat.h"
 #endif
 #include "Magnum/GL/OpenGLTester.h"
+#include "Magnum/GL/Texture.h"
+#ifndef MAGNUM_TARGET_GLES2
+#include "Magnum/GL/TextureArray.h"
+#endif
 #include "Magnum/GL/TextureFormat.h"
 #include "Magnum/Math/Color.h"
 #include "Magnum/Math/Range.h"
@@ -86,6 +90,7 @@ struct GlyphCacheGLTest: GL::OpenGLTester {
 
     void setImage();
     #ifndef MAGNUM_TARGET_GLES2
+    void setImageArraySingleLayer();
     void setImageArray();
     #endif
     void setImageFourChannel();
@@ -133,6 +138,7 @@ GlyphCacheGLTest::GlyphCacheGLTest() {
 
               &GlyphCacheGLTest::setImage,
               #ifndef MAGNUM_TARGET_GLES2
+              &GlyphCacheGLTest::setImageArraySingleLayer,
               &GlyphCacheGLTest::setImageArray,
               #endif
               &GlyphCacheGLTest::setImageFourChannel,
@@ -145,55 +151,65 @@ GlyphCacheGLTest::GlyphCacheGLTest() {
 }
 
 void GlyphCacheGLTest::construct() {
-    GlyphCacheGL cache{PixelFormat::R8Unorm, {1024, 2048}, {3, 2}};
+    GlyphCacheGL cache{PixelFormat::R8Unorm, {256, 512}, {3, 2}};
     MAGNUM_VERIFY_NO_GL_ERROR();
 
     CORRADE_COMPARE(cache.features(), GlyphCacheFeatures{});
     CORRADE_COMPARE(cache.format(), PixelFormat::R8Unorm);
-    CORRADE_COMPARE(cache.size(), (Vector3i{1024, 2048, 1}));
+    CORRADE_COMPARE(cache.size(), (Vector3i{256, 512, 1}));
     CORRADE_COMPARE(cache.padding(), (Vector2i{3, 2}));
     #ifndef MAGNUM_TARGET_GLES
-    CORRADE_COMPARE(cache.texture().imageSize(0), (Vector2i{1024, 2048}));
+    CORRADE_COMPARE(cache.texture().imageSize(0), (Vector2i{256, 512}));
     #endif
 }
 
 #ifndef MAGNUM_TARGET_GLES2
 void GlyphCacheGLTest::constructArray() {
-    GlyphCacheArrayGL cache{PixelFormat::R8Unorm, {1024, 2048, 7}, {3, 2}};
+    #ifndef MAGNUM_TARGET_GLES
+    if(!GL::Context::current().isExtensionSupported<GL::Extensions::EXT::texture_array>())
+        CORRADE_SKIP(GL::Extensions::EXT::texture_array::string() << "is not supported.");
+    #endif
+
+    GlyphCacheArrayGL cache{PixelFormat::R8Unorm, {256, 512, 7}, {3, 2}};
     MAGNUM_VERIFY_NO_GL_ERROR();
 
     CORRADE_COMPARE(cache.features(), GlyphCacheFeatures{});
     CORRADE_COMPARE(cache.format(), PixelFormat::R8Unorm);
-    CORRADE_COMPARE(cache.size(), (Vector3i{1024, 2048, 7}));
+    CORRADE_COMPARE(cache.size(), (Vector3i{256, 512, 7}));
     CORRADE_COMPARE(cache.padding(), (Vector2i{3, 2}));
     #ifndef MAGNUM_TARGET_GLES
-    CORRADE_COMPARE(cache.texture().imageSize(0), (Vector3i{1024, 2048, 7}));
+    CORRADE_COMPARE(cache.texture().imageSize(0), (Vector3i{256, 512, 7}));
     #endif
 }
 #endif
 
 void GlyphCacheGLTest::constructNoPadding() {
-    GlyphCacheGL cache{PixelFormat::RGBA8Unorm, {1024, 2048}};
+    GlyphCacheGL cache{PixelFormat::RGBA8Unorm, {256, 512}};
     MAGNUM_VERIFY_NO_GL_ERROR();
 
     CORRADE_COMPARE(cache.format(), PixelFormat::RGBA8Unorm);
-    CORRADE_COMPARE(cache.size(), (Vector3i{1024, 2048, 1}));
+    CORRADE_COMPARE(cache.size(), (Vector3i{256, 512, 1}));
     CORRADE_COMPARE(cache.padding(), Vector2i{1});
     #ifndef MAGNUM_TARGET_GLES
-    CORRADE_COMPARE(cache.texture().imageSize(0), (Vector2i{1024, 2048}));
+    CORRADE_COMPARE(cache.texture().imageSize(0), (Vector2i{256, 512}));
     #endif
 }
 
 #ifndef MAGNUM_TARGET_GLES2
 void GlyphCacheGLTest::constructNoPaddingArray() {
-    GlyphCacheArrayGL cache{PixelFormat::RGBA8Unorm, {1024, 2048, 7}};
+    #ifndef MAGNUM_TARGET_GLES
+    if(!GL::Context::current().isExtensionSupported<GL::Extensions::EXT::texture_array>())
+        CORRADE_SKIP(GL::Extensions::EXT::texture_array::string() << "is not supported.");
+    #endif
+
+    GlyphCacheArrayGL cache{PixelFormat::RGBA8Unorm, {256, 512, 7}};
     MAGNUM_VERIFY_NO_GL_ERROR();
 
     CORRADE_COMPARE(cache.format(), PixelFormat::RGBA8Unorm);
-    CORRADE_COMPARE(cache.size(), (Vector3i{1024, 2048, 7}));
+    CORRADE_COMPARE(cache.size(), (Vector3i{256, 512, 7}));
     CORRADE_COMPARE(cache.padding(), Vector2i{1});
     #ifndef MAGNUM_TARGET_GLES
-    CORRADE_COMPARE(cache.texture().imageSize(0), (Vector3i{1024, 2048, 7}));
+    CORRADE_COMPARE(cache.texture().imageSize(0), (Vector3i{256, 512, 7}));
     #endif
 }
 #endif
@@ -205,11 +221,11 @@ void GlyphCacheGLTest::constructProcessed() {
         GlyphCacheFeatures doFeatures() const override {
             return GlyphCacheFeature::ImageProcessing;
         }
-    } cache{PixelFormat::R8Unorm, {1024, 2048}, PixelFormat::RGBA8Unorm, {128, 256}, {3, 2}};
+    } cache{PixelFormat::R8Unorm, {256, 512}, PixelFormat::RGBA8Unorm, {128, 256}, {3, 2}};
     MAGNUM_VERIFY_NO_GL_ERROR();
 
     CORRADE_COMPARE(cache.format(), PixelFormat::R8Unorm);
-    CORRADE_COMPARE(cache.size(), (Vector3i{1024, 2048, 1}));
+    CORRADE_COMPARE(cache.size(), (Vector3i{256, 512, 1}));
     CORRADE_COMPARE(cache.processedFormat(), PixelFormat::RGBA8Unorm);
     CORRADE_COMPARE(cache.processedSize(), (Vector3i{128, 256, 1}));
     CORRADE_COMPARE(cache.padding(), (Vector2i{3, 2}));
@@ -220,17 +236,22 @@ void GlyphCacheGLTest::constructProcessed() {
 
 #ifndef MAGNUM_TARGET_GLES2
 void GlyphCacheGLTest::constructProcessedArray() {
+    #ifndef MAGNUM_TARGET_GLES
+    if(!GL::Context::current().isExtensionSupported<GL::Extensions::EXT::texture_array>())
+        CORRADE_SKIP(GL::Extensions::EXT::texture_array::string() << "is not supported.");
+    #endif
+
     struct Cache: GlyphCacheArrayGL {
         explicit Cache(PixelFormat format, const Vector3i& size, PixelFormat processedFormat, const Vector2i& processedSize, const Vector2i& padding): GlyphCacheArrayGL{format, size, processedFormat, processedSize, padding} {}
 
         GlyphCacheFeatures doFeatures() const override {
             return GlyphCacheFeature::ImageProcessing;
         }
-    } cache{PixelFormat::R8Unorm, {1024, 2048, 7}, PixelFormat::RGBA8Unorm, {128, 256}, {3, 2}};
+    } cache{PixelFormat::R8Unorm, {256, 512, 7}, PixelFormat::RGBA8Unorm, {128, 256}, {3, 2}};
     MAGNUM_VERIFY_NO_GL_ERROR();
 
     CORRADE_COMPARE(cache.format(), PixelFormat::R8Unorm);
-    CORRADE_COMPARE(cache.size(), (Vector3i{1024, 2048, 7}));
+    CORRADE_COMPARE(cache.size(), (Vector3i{256, 512, 7}));
     CORRADE_COMPARE(cache.processedFormat(), PixelFormat::RGBA8Unorm);
     CORRADE_COMPARE(cache.processedSize(), (Vector3i{128, 256, 7}));
     CORRADE_COMPARE(cache.padding(), (Vector2i{3, 2}));
@@ -247,11 +268,11 @@ void GlyphCacheGLTest::constructProcessedNoPadding() {
         GlyphCacheFeatures doFeatures() const override {
             return GlyphCacheFeature::ImageProcessing;
         }
-    } cache{PixelFormat::R8Unorm, {1024, 2048}, PixelFormat::RGBA8Unorm, {128, 256}};
+    } cache{PixelFormat::R8Unorm, {256, 512}, PixelFormat::RGBA8Unorm, {128, 256}};
     MAGNUM_VERIFY_NO_GL_ERROR();
 
     CORRADE_COMPARE(cache.format(), PixelFormat::R8Unorm);
-    CORRADE_COMPARE(cache.size(), (Vector3i{1024, 2048, 1}));
+    CORRADE_COMPARE(cache.size(), (Vector3i{256, 512, 1}));
     CORRADE_COMPARE(cache.processedFormat(), PixelFormat::RGBA8Unorm);
     CORRADE_COMPARE(cache.processedSize(), (Vector3i{128, 256, 1}));
     CORRADE_COMPARE(cache.padding(), Vector2i{1});
@@ -262,17 +283,22 @@ void GlyphCacheGLTest::constructProcessedNoPadding() {
 
 #ifndef MAGNUM_TARGET_GLES2
 void GlyphCacheGLTest::constructProcessedNoPaddingArray() {
+    #ifndef MAGNUM_TARGET_GLES
+    if(!GL::Context::current().isExtensionSupported<GL::Extensions::EXT::texture_array>())
+        CORRADE_SKIP(GL::Extensions::EXT::texture_array::string() << "is not supported.");
+    #endif
+
     struct Cache: GlyphCacheArrayGL {
         explicit Cache(PixelFormat format, const Vector3i& size, PixelFormat processedFormat, const Vector2i& processedSize): GlyphCacheArrayGL{format, size, processedFormat, processedSize} {}
 
         GlyphCacheFeatures doFeatures() const override {
             return GlyphCacheFeature::ImageProcessing;
         }
-    } cache{PixelFormat::R8Unorm, {1024, 2048, 7}, PixelFormat::RGBA8Unorm, {128, 256}};
+    } cache{PixelFormat::R8Unorm, {256, 512, 7}, PixelFormat::RGBA8Unorm, {128, 256}};
     MAGNUM_VERIFY_NO_GL_ERROR();
 
     CORRADE_COMPARE(cache.format(), PixelFormat::R8Unorm);
-    CORRADE_COMPARE(cache.size(), (Vector3i{1024, 2048, 7}));
+    CORRADE_COMPARE(cache.size(), (Vector3i{256, 512, 7}));
     CORRADE_COMPARE(cache.processedFormat(), PixelFormat::RGBA8Unorm);
     CORRADE_COMPARE(cache.processedSize(), (Vector3i{128, 256, 7}));
     CORRADE_COMPARE(cache.padding(), Vector2i{1});
@@ -285,25 +311,25 @@ void GlyphCacheGLTest::constructProcessedNoPaddingArray() {
 #ifdef MAGNUM_BUILD_DEPRECATED
 void GlyphCacheGLTest::constructDeprecated() {
     CORRADE_IGNORE_DEPRECATED_PUSH
-    GlyphCacheGL cache{{1024, 2048}};
+    GlyphCacheGL cache{{256, 512}};
     CORRADE_IGNORE_DEPRECATED_POP
     MAGNUM_VERIFY_NO_GL_ERROR();
 
-    CORRADE_COMPARE(cache.size(), (Vector3i{1024, 2048, 1}));
+    CORRADE_COMPARE(cache.size(), (Vector3i{256, 512, 1}));
     #ifndef MAGNUM_TARGET_GLES
-    CORRADE_COMPARE(cache.texture().imageSize(0), (Vector2i{1024, 2048}));
+    CORRADE_COMPARE(cache.texture().imageSize(0), (Vector2i{256, 512}));
     #endif
 }
 
 void GlyphCacheGLTest::constructDeprecatedProcessed() {
     CORRADE_IGNORE_DEPRECATED_PUSH
-    GlyphCacheGL cache{{1024, 2048}, {128, 256}, {}};
+    GlyphCacheGL cache{{256, 512}, {64, 128}, {}};
     CORRADE_IGNORE_DEPRECATED_POP
     MAGNUM_VERIFY_NO_GL_ERROR();
 
-    CORRADE_COMPARE(cache.size(), (Vector3i{1024, 2048, 1}));
+    CORRADE_COMPARE(cache.size(), (Vector3i{256, 512, 1}));
     #ifndef MAGNUM_TARGET_GLES
-    CORRADE_COMPARE(cache.texture().imageSize(0), (Vector2i{128, 256}));
+    CORRADE_COMPARE(cache.texture().imageSize(0), (Vector2i{64, 128}));
     #endif
 }
 
@@ -357,16 +383,16 @@ void GlyphCacheGLTest::constructCopyArray() {
 #endif
 
 void GlyphCacheGLTest::constructMove() {
-    GlyphCacheGL a{PixelFormat::R8Unorm, {1024, 512}};
+    GlyphCacheGL a{PixelFormat::R8Unorm, {256, 512}};
 
     GlyphCacheGL b = Utility::move(a);
     CORRADE_COMPARE(b.format(), PixelFormat::R8Unorm);
-    CORRADE_COMPARE(b.size(), (Vector3i{1024, 512, 1}));
+    CORRADE_COMPARE(b.size(), (Vector3i{256, 512, 1}));
 
     GlyphCacheGL c{PixelFormat::RGBA8Unorm, {2, 3}};
     c = Utility::move(b);
     CORRADE_COMPARE(c.format(), PixelFormat::R8Unorm);
-    CORRADE_COMPARE(c.size(), (Vector3i{1024, 512, 1}));
+    CORRADE_COMPARE(c.size(), (Vector3i{256, 512, 1}));
 
     CORRADE_VERIFY(std::is_nothrow_move_constructible<GlyphCacheGL>::value);
     CORRADE_VERIFY(std::is_nothrow_move_assignable<GlyphCacheGL>::value);
@@ -374,16 +400,21 @@ void GlyphCacheGLTest::constructMove() {
 
 #ifndef MAGNUM_TARGET_GLES2
 void GlyphCacheGLTest::constructMoveArray() {
-    GlyphCacheArrayGL a{PixelFormat::R8Unorm, {1024, 512, 7}};
+    #ifndef MAGNUM_TARGET_GLES
+    if(!GL::Context::current().isExtensionSupported<GL::Extensions::EXT::texture_array>())
+        CORRADE_SKIP(GL::Extensions::EXT::texture_array::string() << "is not supported.");
+    #endif
+
+    GlyphCacheArrayGL a{PixelFormat::R8Unorm, {256, 512, 7}};
 
     GlyphCacheArrayGL b = Utility::move(a);
     CORRADE_COMPARE(b.format(), PixelFormat::R8Unorm);
-    CORRADE_COMPARE(b.size(), (Vector3i{1024, 512, 7}));
+    CORRADE_COMPARE(b.size(), (Vector3i{256, 512, 7}));
 
     GlyphCacheArrayGL c{PixelFormat::RGBA8Unorm, {2, 3, 3}};
     c = Utility::move(b);
     CORRADE_COMPARE(c.format(), PixelFormat::R8Unorm);
-    CORRADE_COMPARE(c.size(), (Vector3i{1024, 512, 7}));
+    CORRADE_COMPARE(c.size(), (Vector3i{256, 512, 7}));
 
     CORRADE_VERIFY(std::is_nothrow_move_constructible<GlyphCacheArrayGL>::value);
     CORRADE_VERIFY(std::is_nothrow_move_assignable<GlyphCacheArrayGL>::value);
@@ -479,7 +510,82 @@ void GlyphCacheGLTest::setImage() {
 }
 
 #ifndef MAGNUM_TARGET_GLES2
+void GlyphCacheGLTest::setImageArraySingleLayer() {
+    /* Like setImage(), but using a GlyphCacheArrayGL with a single layer to
+       verify that there isn't any corner case where a regular 2D cache would
+       work but array not.
+
+       In particular, Chrome WebGL 2 *requires* image height to be set in the
+       pixel storage for non-zero skip even if uploading to the very first
+       slice. Firefox doesn't. */
+
+    GlyphCacheArrayGL cache{PixelFormat::R8Unorm, {16, 8, 1}};
+
+    /* Fill the texture with non-zero data to verify the padding gets uploaded
+       as well */
+    cache.texture().setSubImage(0, {}, Image3D{PixelFormat::R8Unorm, {16, 8, 1}, Containers::Array<char>{DirectInit, 16*8, '\xcd'}});
+
+    Utility::copy(
+        Containers::StridedArrayView2D<const UnsignedByte>{InputData, {4, 8}},
+        cache.image().pixels<UnsignedByte>()[0].sliceSize({4, 8}, {4, 8}));
+    cache.flushImage(Range2Di::fromSize({8, 4}, {8, 4}));
+    MAGNUM_VERIFY_NO_GL_ERROR();
+
+    ImageView3D actual = cache.image();
+    MAGNUM_VERIFY_NO_GL_ERROR();
+
+    /* The CPU-side image is zero-initialized, what was set above in the
+       texture isn't present there */
+    /** @todo ugh have slicing on images directly already, and 3D image
+        comparison */
+    CORRADE_COMPARE_AS((ImageView2D{actual.format(), actual.size().xy(), actual.data()}),
+        (ImageView2D{PixelFormat::R8Unorm, {16, 8}, ExpectedData}),
+        DebugTools::CompareImage);
+
+    /* The actual texture has just the slice updated, the rest stays. On GLES
+       we cannot really verify that the size matches, but at least
+       something. */
+    #ifndef MAGNUM_TARGET_GLES
+    Image3D image = cache.texture().image(0, {PixelFormat::R8Unorm});
+    #else
+    Image2D image = DebugTools::textureSubImage(cache.texture(), 0, 0, {{}, {16, 8}}, {PixelFormat::R8Unorm});
+    #endif
+
+    const UnsignedByte expectedTextureData[]{
+        0xcd, 0xcd, 0xcd, 0xcd, 0xcd, 0xcd, 0xcd, 0xcd,
+            0xcd, 0xcd, 0xcd, 0xcd, 0xcd, 0xcd, 0xcd, 0xcd,
+        0xcd, 0xcd, 0xcd, 0xcd, 0xcd, 0xcd, 0xcd, 0xcd,
+            0xcd, 0xcd, 0xcd, 0xcd, 0xcd, 0xcd, 0xcd, 0xcd,
+        0xcd, 0xcd, 0xcd, 0xcd, 0xcd, 0xcd, 0xcd, 0xcd,
+            0xcd, 0xcd, 0xcd, 0xcd, 0xcd, 0xcd, 0xcd, 0xcd,
+        0xcd, 0xcd, 0xcd, 0xcd, 0xcd, 0xcd, 0xcd, 0,
+            0, 0, 0, 0, 0, 0, 0, 0,
+        0xcd, 0xcd, 0xcd, 0xcd, 0xcd, 0xcd, 0xcd, 0,
+            0x00, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77,
+        0xcd, 0xcd, 0xcd, 0xcd, 0xcd, 0xcd, 0xcd, 0,
+            0x88, 0x99, 0xaa, 0xbb, 0xcc, 0xdd, 0xee, 0xff,
+        0xcd, 0xcd, 0xcd, 0xcd, 0xcd, 0xcd, 0xcd, 0,
+            0x00, 0xff, 0x11, 0xee, 0x22, 0xdd, 0x33, 0xcc,
+        0xcd, 0xcd, 0xcd, 0xcd, 0xcd, 0xcd, 0xcd, 0,
+            0x44, 0xbb, 0x55, 0xaa, 0x66, 0x99, 0x77, 0x88
+    };
+    #ifndef MAGNUM_TARGET_GLES
+    CORRADE_COMPARE_AS(image.pixels<UnsignedByte>()[0],
+        (ImageView2D{PixelFormat::R8Unorm, {16, 8}, expectedTextureData}),
+        DebugTools::CompareImage);
+    #else
+    CORRADE_COMPARE_AS(image.pixels<UnsignedByte>(),
+        (ImageView2D{PixelFormat::R8Unorm, {16, 8}, expectedTextureData}),
+        DebugTools::CompareImage);
+    #endif
+}
+
 void GlyphCacheGLTest::setImageArray() {
+    #ifndef MAGNUM_TARGET_GLES
+    if(!GL::Context::current().isExtensionSupported<GL::Extensions::EXT::texture_array>())
+        CORRADE_SKIP(GL::Extensions::EXT::texture_array::string() << "is not supported.");
+    #endif
+
     GlyphCacheArrayGL cache{PixelFormat::RG8Unorm, {8, 8, 4}};
 
     /* Fill the texture with non-zero data to verify the padding gets uploaded
@@ -540,13 +646,20 @@ void GlyphCacheGLTest::setImageArray() {
     /* The actual texture has just the slice updated, the rest stays. On GLES
        we cannot really verify that the size matches, but at least
        something. */
-    #ifdef MAGNUM_TARGET_GLES
-    /** @todo implement; blocked on Image being able to allocate and slice
-        itself so I don't need to implement & test all that from scratch just
-        for that one utility */
-    CORRADE_SKIP("Cannot verify texture contents because DebugTools::textureSubImage() isn't implemented for texture arrays yet");
-    #else
+    #ifndef MAGNUM_TARGET_GLES
     Image3D image = cache.texture().image(0, {PixelFormat::RG8Unorm});
+    /** @todo ugh have slicing on images directly already, and 3D image
+        comparison */
+    ImageView2D image0{image.format(), image.size().xy(), image.data()};
+    ImageView2D image1{image.format(), image.size().xy(), image.data().exceptPrefix(1*sliceSize)};
+    ImageView2D image2{image.format(), image.size().xy(), image.data().exceptPrefix(2*sliceSize)};
+    ImageView2D image3{image.format(), image.size().xy(), image.data().exceptPrefix(3*sliceSize)};
+    #else
+    Image2D image0 = DebugTools::textureSubImage(cache.texture(), 0, 0, {{}, {8, 8}}, {PixelFormat::RG8Unorm});
+    Image2D image1 = DebugTools::textureSubImage(cache.texture(), 0, 1, {{}, {8, 8}}, {PixelFormat::RG8Unorm});
+    Image2D image2 = DebugTools::textureSubImage(cache.texture(), 0, 2, {{}, {8, 8}}, {PixelFormat::RG8Unorm});
+    Image2D image3 = DebugTools::textureSubImage(cache.texture(), 0, 3, {{}, {8, 8}}, {PixelFormat::RG8Unorm});
+    #endif
     MAGNUM_VERIFY_NO_GL_ERROR();
 
     const UnsignedByte expectedTextureData03[]{
@@ -606,21 +719,27 @@ void GlyphCacheGLTest::setImageArray() {
         0xcd, 0xcd, 0xcd, 0xcd, 0xcd, 0xcd, 0xcd, 0xcd,
             0xcd, 0xcd, 0xcd, 0xcd, 0xcd, 0xcd, 0xcd, 0xcd,
     };
-    /** @todo ugh have slicing on images directly already, and 3D image
-        comparison */
-    CORRADE_COMPARE_AS((ImageView2D{image.format(), image.size().xy(), image.data()}),
+    CORRADE_COMPARE_AS(image0,
         (ImageView2D{PixelFormat::RG8Unorm, {8, 8}, expectedTextureData03}),
         DebugTools::CompareImage);
-    CORRADE_COMPARE_AS((ImageView2D{image.format(), image.size().xy(), image.data().exceptPrefix(1*sliceSize)}),
-        (ImageView2D{PixelFormat::RG8Unorm, {8, 8}, expectedTextureData1}),
-        DebugTools::CompareImage);
-    CORRADE_COMPARE_AS((ImageView2D{image.format(), image.size().xy(), image.data().exceptPrefix(2*sliceSize)}),
-        (ImageView2D{PixelFormat::RG8Unorm, {8, 8}, expectedTextureData2}),
-        DebugTools::CompareImage);
-    CORRADE_COMPARE_AS((ImageView2D{image.format(), image.size().xy(), image.data().exceptPrefix(3*sliceSize)}),
+    {
+        #ifdef MAGNUM_TARGET_GLES
+        CORRADE_EXPECT_FAIL_IF(GL::Context::current().detectedDriver() >= GL::Context::DetectedDriver::SwiftShader,
+            "SwiftShader is trash and doesn't implement reading from non-zero array layers.");
+        #endif
+        CORRADE_COMPARE_AS(image1,
+            (ImageView2D{PixelFormat::RG8Unorm, {8, 8}, expectedTextureData1}),
+            DebugTools::CompareImage);
+        CORRADE_COMPARE_AS(image2,
+            (ImageView2D{PixelFormat::RG8Unorm, {8, 8}, expectedTextureData2}),
+            DebugTools::CompareImage);
+    }
+    /* This is broken on SwiftShader too, returning the first layer (or all
+       zeros) but since we expect the same as first layer (which is all zeros),
+       it passes */
+    CORRADE_COMPARE_AS(image3,
         (ImageView2D{PixelFormat::RG8Unorm, {8, 8}, expectedTextureData03}),
         DebugTools::CompareImage);
-    #endif
 }
 #endif
 
@@ -690,6 +809,11 @@ void GlyphCacheGLTest::flushImageSubclassProcessedFormatSize() {
 #ifndef MAGNUM_TARGET_GLES2
 void GlyphCacheGLTest::flushImageSubclassProcessedFormatSizeArray() {
     CORRADE_SKIP_IF_NO_ASSERT();
+
+    #ifndef MAGNUM_TARGET_GLES
+    if(!GL::Context::current().isExtensionSupported<GL::Extensions::EXT::texture_array>())
+        CORRADE_SKIP(GL::Extensions::EXT::texture_array::string() << "is not supported.");
+    #endif
 
     struct Cache: GlyphCacheArrayGL {
         explicit Cache(PixelFormat format, const Vector3i& size, PixelFormat processedFormat, const Vector2i& processedSize): GlyphCacheArrayGL{format, size, processedFormat, processedSize} {}

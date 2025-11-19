@@ -141,6 +141,9 @@ void AnyImageImporter::doOpenFile(const Containers::StringView filename) {
             normalizedExtension == ".rgb"_s ||
             normalizedExtension == ".rgba"_s)
         plugin = "SgiImporter"_s;
+    else if(normalizedExtension == ".svg"_s ||
+            normalizedExtension == ".svgz"_s)
+        plugin = "SvgImporter"_s;
     else if(normalizedExtension == ".tif"_s ||
             normalizedExtension == ".tiff"_s)
         plugin = "TiffImporter"_s;
@@ -212,7 +215,7 @@ void AnyImageImporter::doOpenData(Containers::Array<char>&& data, DataFlags) {
     /* https://docs.microsoft.com/cs-cz/windows/desktop/direct3ddds/dx-graphics-dds-pguide */
     else if(dataString.hasPrefix("DDS "_s))
         plugin = "DdsImporter"_s;
-    /* http://www.openexr.com/openexrfilelayout.pdf */
+    /* https://openexr.com/en/latest/OpenEXRFileLayout.html#magic-number */
     else if(dataString.hasPrefix("\x76\x2f\x31\x01"_s))
         plugin = "OpenExrImporter"_s;
     /* https://en.wikipedia.org/wiki/Radiance_(software)#HDR_image_format and
@@ -244,8 +247,8 @@ void AnyImageImporter::doOpenData(Containers::Array<char>&& data, DataFlags) {
     /* https://en.wikipedia.org/wiki/Portable_Network_Graphics#File_header */
     } else if(dataString.hasPrefix("\x89PNG\x0d\x0a\x1a\x0a"_s))
         plugin = "PngImporter"_s;
-    /* http://paulbourke.net/dataformats/tiff/,
-       http://paulbourke.net/dataformats/tiff/tiff_summary.pdf */
+    /* https://paulbourke.net/dataformats/tiff/,
+       https://paulbourke.net/dataformats/tiff/tiff_summary.pdf */
     else if(dataString.hasPrefix("II\x2a\x00"_s) ||
             dataString.hasPrefix("MM\x00\x2a"_s))
         plugin = "TiffImporter"_s;
@@ -341,6 +344,8 @@ UnsignedInt AnyImageImporter::doImage3DCount() const { return _in->image3DCount(
 UnsignedInt AnyImageImporter::doImage3DLevelCount(UnsignedInt id) { return _in->image3DLevelCount(id); }
 
 Containers::Optional<ImageData3D> AnyImageImporter::doImage3D(const UnsignedInt id, const UnsignedInt level) { return _in->image3D(id, level); }
+
+const void* AnyImageImporter::doImporterState() const { return _in->importerState(); }
 
 }}
 

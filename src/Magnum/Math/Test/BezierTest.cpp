@@ -58,14 +58,6 @@ template<> struct BezierConverter<2, 2, Float, QBezier2D> {
 
 namespace Test { namespace {
 
-/* What's a typedef and not a using differs from the typedefs in root Magnum
-   namespace, or is not present there at all */
-using Magnum::Vector2;
-typedef Math::Bezier<1, 2, Float> LinearBezier2D;
-using Magnum::QuadraticBezier2D;
-using Magnum::CubicBezier2D;
-using Magnum::CubicHermite2D;
-
 struct BezierTest: TestSuite::Tester {
     explicit BezierTest();
 
@@ -77,7 +69,7 @@ struct BezierTest: TestSuite::Tester {
     void constructCopy();
     void convert();
 
-    void data();
+    void access();
 
     void compare();
 
@@ -93,6 +85,14 @@ struct BezierTest: TestSuite::Tester {
     void debug();
 };
 
+/* What's a typedef and not a using differs from the typedefs in root Magnum
+   namespace, or is not present there at all */
+using Magnum::Vector2;
+typedef Math::Bezier<1, 2, Float> LinearBezier2D;
+using Magnum::QuadraticBezier2D;
+using Magnum::CubicBezier2D;
+using Magnum::CubicHermite2D;
+
 BezierTest::BezierTest() {
     addTests({&BezierTest::construct,
               &BezierTest::constructDefault,
@@ -102,7 +102,7 @@ BezierTest::BezierTest() {
               &BezierTest::constructCopy,
               &BezierTest::convert,
 
-              &BezierTest::data,
+              &BezierTest::access,
 
               &BezierTest::compare,
 
@@ -216,7 +216,7 @@ void BezierTest::convert() {
     CORRADE_VERIFY(!std::is_convertible<QuadraticBezier2D, QBezier2D>::value);
 }
 
-void BezierTest::data() {
+void BezierTest::access() {
     QuadraticBezier2D a{Vector2{0.5f, 1.0f}, Vector2{1.1f, 0.3f}, Vector2{0.1f, 1.2f}};
     a[0] = {};
     a[2] = {0.7f, 20.3f};

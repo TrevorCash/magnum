@@ -85,6 +85,10 @@ GlfwApplication::GlfwApplication(const Arguments& arguments, NoCreateT):
 {
     Utility::Arguments args{Implementation::windowScalingArguments()};
     #ifdef MAGNUM_TARGET_GL
+    /** @todo this means GL::Context is constructed even with Contextless
+        present, do we actually want that at all? It's just for argument
+        parsing (which affect GL context creation), so maybe separate that from
+        the GL::Context somehow? Chicken and egg... */
     _context.emplace(NoCreate, args, arguments.argc, arguments.argv);
     #else
     /** @todo this is duplicated here, in Sdl2Application and in
@@ -95,10 +99,16 @@ GlfwApplication::GlfwApplication(const Arguments& arguments, NoCreateT):
         .parse(arguments.argc, arguments.argv);
     #endif
 
-    /* Init GLFW */
+    /* GLFW before 3.3 doesn't have glfwGetError(), use glfwSetErrorCallback()
+       even before glfwInit() in that case. It'll be on two lines but better
+       than getting no reason at all. */
+    #if GLFW_VERSION_MAJOR*100 + GLFW_VERSION_MINOR < 303
     glfwSetErrorCallback([](int, const char* const description) {
-        Error{} << description;
+        Error{} << "Platform::GlfwApplication:" << description;
     });
+    #endif
+
+    /* Init GLFW */
     #ifdef CORRADE_TARGET_APPLE
     /* Don't change current working directory to Resources/ in the app bundle
        on Apple platforms. Not sure why this would be done only on a single
@@ -108,9 +118,25 @@ GlfwApplication::GlfwApplication(const Arguments& arguments, NoCreateT):
     glfwInitHint(GLFW_COCOA_CHDIR_RESOURCES, false);
     #endif
     if(!glfwInit()) {
-        Error() << "Could not initialize GLFW";
+        /* On GLFW before 3.3 the error is printed by the callback that's set
+           up above */
+        #if GLFW_VERSION_MAJOR*100 + GLFW_VERSION_MINOR < 303
+        Error{} << "Platform::GlfwApplication: could not initialize GLFW";
+        #else
+        const char* error = nullptr;
+        CORRADE_INTERNAL_ASSERT_OUTPUT(glfwGetError(&error) != GLFW_NO_ERROR && error);
+        Error{} << "Platform::GlfwApplication: could not initialize GLFW:" << error;
+        #endif
         std::exit(8);
     }
+
+    /* Set error callback for further errors. On GLFW 3.3+ done after init so
+       we don't print the error message twice. */
+    #if GLFW_VERSION_MAJOR*100 + GLFW_VERSION_MINOR >= 303
+    glfwSetErrorCallback([](int, const char* const description) {
+        Error{} << "Platform::GlfwApplication:" << description;
+    });
+    #endif
 
     /* Save command-line arguments */
     if(args.value("log") == "verbose") _verboseLog = true;
@@ -670,6 +696,12 @@ void GlfwApplication::setupCallbacks() {
         #endif
         app.viewportEvent(e);
     });
+    glfwSetWindowFocusCallback(_window, [](GLFWwindow* const window, const int focused) {
+        auto& app = *static_cast<GlfwApplication*>(glfwGetWindowUserPointer(window));
+
+        FocusEvent e;
+        focused ? app.focusEvent(e) : app.blurEvent(e);
+    });
     glfwSetKeyCallback(_window, [](GLFWwindow* const window, const int key, const int scancode, const int action, const int mods) {
         auto& app = *static_cast<GlfwApplication*>(glfwGetWindowUserPointer(window));
 
@@ -905,6 +937,13 @@ void GlfwApplication::exit(int exitCode) {
     if(_window) glfwSetWindowShouldClose(_window, true);
 }
 
+bool GlfwApplication::isKeyPressed(const Key key) {
+    /* Documentation says GLFW_KEY_UNKNOWN is not valid for glfwGetKey() */
+    if(key == Key::Unknown)
+        return false;
+    return glfwGetKey(_window, int(key)) == GLFW_PRESS;
+}
+
 namespace {
 
 constexpr Int CursorMap[] {
@@ -967,6 +1006,8 @@ void GlfwApplication::tickEvent() {
 }
 
 void GlfwApplication::viewportEvent(ViewportEvent&) {}
+void GlfwApplication::focusEvent(FocusEvent&) {}
+void GlfwApplication::blurEvent(FocusEvent&) {}
 void GlfwApplication::keyPressEvent(KeyEvent&) {}
 void GlfwApplication::keyReleaseEvent(KeyEvent&) {}
 
@@ -1105,6 +1146,14 @@ void GlfwApplication::startTextInput() {
 
 void GlfwApplication::stopTextInput() {
     _flags &= ~Flag::TextInputActive;
+}
+
+Containers::StringView GlfwApplication::clipboardText() {
+    return glfwGetClipboardString(_window);
+}
+
+void GlfwApplication::setClipboardText(const Containers::StringView text) {
+    glfwSetClipboardString(_window, Containers::String::nullTerminatedView(text).data());
 }
 
 #ifdef MAGNUM_TARGET_GL

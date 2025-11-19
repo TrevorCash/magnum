@@ -45,6 +45,10 @@
 #include "Magnum/GL/OpenGLTester.h"
 #include "Magnum/GL/Renderbuffer.h"
 #include "Magnum/GL/RenderbufferFormat.h"
+#include "Magnum/GL/Texture.h"
+#ifndef MAGNUM_TARGET_GLES2
+#include "Magnum/GL/TextureArray.h"
+#endif
 #include "Magnum/Shaders/VectorGL.h"
 #include "Magnum/Text/AbstractFont.h"
 #include "Magnum/Text/AbstractShaper.h"
@@ -1187,7 +1191,7 @@ void RendererGLTest::deprecatedMutableText() {
        string, it makes the output empty. */
     CORRADE_IGNORE_DEPRECATED_PUSH
     renderer.render("");
-    CORRADE_COMPARE(renderer.rectangle(), Range2D{});
+    CORRADE_COMPARE(renderer.rectangle(), (Range2D{{0.0f, -1.75f}, {0.0f, 1.75f}}));
     CORRADE_COMPARE(renderer.mesh().count(), 0);
     CORRADE_IGNORE_DEPRECATED_POP
 }

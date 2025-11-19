@@ -207,10 +207,10 @@ class AbstractXApplication {
          * @param configuration     Application configuration
          * @param glConfiguration   OpenGL context configuration
          *
-         * Must be called only if the context wasn't created by the constructor
-         * itself, i.e. when passing @ref NoCreate to it. Error message is
-         * printed and the program exits if the context cannot be created, see
-         * @ref tryCreate() for an alternative.
+         * Must be called if and only if the context wasn't created by the
+         * constructor itself, i.e. when passing @ref NoCreate to it. Error
+         * message is printed and the program exits if the context cannot be
+         * created, see @ref tryCreate() for an alternative.
          */
         void create(const Configuration& configuration, const GLConfiguration& glConfiguration);
 
@@ -1019,7 +1019,7 @@ class AbstractXApplication::GLConfiguration: public GL::Context::Configuration {
 
         /* Overloads to remove WTF-factor from method chaining order */
         #ifndef DOXYGEN_GENERATING_OUTPUT
-        MAGNUM_GL_CONTEXT_CONFIGURATION_SUBCLASS_IMPLEMENTATION(GLConfiguration)
+        _MAGNUM_GL_CONTEXT_CONFIGURATION_SUBCLASS_IMPLEMENTATION(GLConfiguration)
         #endif
 
     private:
@@ -1191,9 +1191,11 @@ class AbstractXApplication::InputEvent {
          * @m_deprecated_since_latest Use @ref KeyEvent::pointers() or
          *      @ref PointerMoveEvent::pointers() instead.
          */
+        CORRADE_IGNORE_DEPRECATED_PUSH
         CORRADE_DEPRECATED("use pointers() instead") Buttons buttons() const {
             return Buttons(_modifiers & (Button1Mask|Button2Mask|Button3Mask));
         }
+        CORRADE_IGNORE_DEPRECATED_POP
         #endif
 
     #ifndef DOXYGEN_GENERATING_OUTPUT

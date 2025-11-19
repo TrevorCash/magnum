@@ -34,6 +34,9 @@
 #include "Magnum/GL/Extensions.h"
 #include "Magnum/GL/Framebuffer.h"
 #include "Magnum/GL/Texture.h"
+#ifndef MAGNUM_TARGET_GLES2
+#include "Magnum/GL/TextureArray.h"
+#endif
 
 #if defined(MAGNUM_TARGET_GLES) && !defined(MAGNUM_TARGET_GLES2)
 #include <Corrade/Containers/Iterable.h>
@@ -68,19 +71,17 @@ class FloatReinterpretShader: public GL::AbstractShaderProgram {
 
         FloatReinterpretShader& setTexture(GL::Texture2D& texture, Int level) {
             texture.bind(0);
-            setUniform(levelUniform, level);
+            setUniform(_levelUniform, level);
             return *this;
         }
 
     private:
-        Int levelUniform;
+        Int _levelUniform;
 };
 
 FloatReinterpretShader::FloatReinterpretShader() {
     #ifdef MAGNUM_BUILD_STATIC
-    /* Import resources on static build, if not already */
-    if(!Utility::Resource::hasGroup("MagnumDebugTools"_s))
-        importDebugToolsResources();
+    importDebugToolsResources();
     #endif
     Utility::Resource rs{"MagnumDebugTools"};
 
@@ -100,7 +101,7 @@ FloatReinterpretShader::FloatReinterpretShader() {
 
     CORRADE_INTERNAL_ASSERT_OUTPUT(link());
 
-    levelUniform = uniformLocation("level"_s);
+    _levelUniform = uniformLocation("level"_s);
     setUniform(uniformLocation("textureData"_s), 0);
 }
 
@@ -238,7 +239,48 @@ GL::BufferImage2D textureSubImage(GL::Texture2D& texture, const Int level, const
 }
 #endif
 
+#ifndef MAGNUM_TARGET_GLES2
+void textureSubImage(GL::Texture2DArray& texture, const Int level, const Int layer, const Range2Di& range, Image2D& image) {
+    #ifndef MAGNUM_TARGET_GLES
+    if(GL::Context::current().isExtensionSupported<GL::Extensions::ARB::get_texture_sub_image>()) {
+        /* Make a temporary Image3D out of the input Image2D, read the pixels
+           into it, and then move its ownership back to the Image2D */
+        /** @todo have this on the Image APIs itself, in particular a
+            rvalue-only ability to "updimension", and similarly a rvalue-only
+            dimension slice */
+        Vector2i size = image.size();
+        Containers::Array<char> data = image.release();
+        Image3D image3{image.storage(), image.format(), image.formatExtra(), image.pixelSize(), {size, 1}, Utility::move(data)};
+        texture.subImage(level, {{range.min(), layer}, {range.max(), layer + 1}}, image3);
+        Vector3i size3 = image3.size();
+        Containers::Array<char> data3 = image3.release();
+        image = Image2D{image3.storage(), image3.format(), image3.formatExtra(), image3.pixelSize(), size3.xy(), Utility::move(data3)};
+        return;
+    }
+    #endif
+
+    GL::Framebuffer fb{range};
+    fb.attachTextureLayer(GL::Framebuffer::ColorAttachment{0}, texture, level, layer);
+
+    CORRADE_ASSERT(fb.checkStatus(GL::FramebufferTarget::Read) == GL::Framebuffer::Status::Complete,
+        "DebugTools::textureSubImage(): texture format not framebuffer-readable:" << fb.checkStatus(GL::FramebufferTarget::Read), );
+
+    fb.read(range, image);
+}
+
+Image2D textureSubImage(GL::Texture2DArray& texture, const Int level, const Int layer, const Range2Di& range, Image2D&& image) {
+    textureSubImage(texture, level, layer, range, image);
+    return Utility::move(image);
+}
+#endif
+
 void textureSubImage(GL::CubeMapTexture& texture, const GL::CubeMapCoordinate coordinate, const Int level, const Range2Di& range, Image2D& image) {
+    /* Compared to textureSubImage(GL::CubeMapTexture&, ..., Image3D&), here's
+       no ARB_get_texture_sub_image code path because it only works with 3D
+       images */
+    /** @todo implement a Image3D variant with this extension used once
+        convenient Image slicing and direct allocation is done */
+
     GL::Framebuffer fb{range};
     fb.attachCubeMapTexture(GL::Framebuffer::ColorAttachment{0}, texture, coordinate, level);
 

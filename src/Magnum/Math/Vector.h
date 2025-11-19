@@ -6,6 +6,7 @@
     Copyright © 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019,
                 2020, 2021, 2022, 2023, 2024, 2025
               Vladimír Vondruš <mosra@centrum.cz>
+    Copyright © 2022 Stanislaw Halik <sthalik@misaki.pl>
 
     Permission is hereby granted, free of charge, to any person obtaining a
     copy of this software and associated documentation files (the "Software"),
@@ -80,20 +81,6 @@ namespace Implementation {
            0 or 1. See FunctionsTest::lerpLimits() for details. */
         return T((U(1) - t)*a + t*b);
     }
-
-    template<bool integral> struct IsZero;
-    template<> struct IsZero<false> {
-        template<std::size_t size, class T> bool operator()(const Vector<size, T>& vec) const {
-            /* Proper comparison should be with epsilon^2, but the value is not
-               representable in given precision. Comparing to epsilon instead. */
-            return std::abs(vec.dot()) < TypeTraits<T>::epsilon();
-        }
-    };
-    template<> struct IsZero<true> {
-        template<std::size_t size, class T> bool operator()(const Vector<size, T>& vec) const {
-            return vec == Vector<size, T>{};
-        }
-    };
 
     /* Used to make friends to speed up debug builds */
     template<std::size_t, class> struct MatrixDeterminant;
@@ -289,10 +276,10 @@ template<std::size_t size, class T> class Vector {
          *      post-processing step (https://github.com/mosra/m.css/issues/56)
          */
         #ifdef DOXYGEN_GENERATING_OUTPUT
-        T* data();
+        CORRADE_CONSTEXPR14 T* data();
         constexpr const T* data() const; /**< @overload */
         #else
-        auto data() -> T(&)[size] { return _data; }
+        CORRADE_CONSTEXPR14 auto data() -> T(&)[size] { return _data; }
         constexpr auto data() const -> const T(&)[size] { return _data; }
         #endif
 
@@ -301,7 +288,7 @@ template<std::size_t size, class T> class Vector {
          *
          * @see @ref data()
          */
-        T& operator[](std::size_t pos) { return _data[pos]; }
+        CORRADE_CONSTEXPR14 T& operator[](std::size_t pos) { return _data[pos]; }
         constexpr T operator[](std::size_t pos) const { return _data[pos]; } /**< @overload */
 
         /**
@@ -360,13 +347,15 @@ template<std::size_t size, class T> class Vector {
         /**
          * @brief Whether the vector is zero
          *
-         * @f[
-         *      |\boldsymbol a \cdot \boldsymbol a - 0| < \epsilon^2 \cong \epsilon
-         * @f]
-         * @see @ref dot(), @ref normalized()
+         * Equivalent to @ref operator==() with a default-constructed vector.
+         * Done using @ref TypeTraits::equals(), i.e. with fuzzy compare for
+         * floating-point types.
          */
         bool isZero() const {
-            return Implementation::IsZero<std::is_integral<T>::value>{}(*this);
+            for(std::size_t i = 0; i != size; ++i)
+                if(!TypeTraits<T>::equals(_data[i], T()))
+                    return false;
+            return true;
         }
 
         /**
@@ -1341,7 +1330,7 @@ extern template MAGNUM_EXPORT Debug& operator<<(Debug&, const Vector<4, Double>&
 #endif
 
 #ifndef DOXYGEN_GENERATING_OUTPUT
-#define MAGNUM_VECTOR_SUBCLASS_IMPLEMENTATION(size, Type_)                  \
+#define _MAGNUM_VECTOR_SUBCLASS_IMPLEMENTATION(size, Type_)                 \
     static Type_<T>& from(T* data) {                                        \
         return *reinterpret_cast<Type_<T>*>(data);                          \
     }                                                                       \
@@ -1530,7 +1519,7 @@ template<std::size_t size, class FloatingPoint, class Integral, typename std::en
     return vector*scalar;
 }
 
-#define MAGNUM_VECTORn_OPERATOR_IMPLEMENTATION(size, Type)                   \
+#define _MAGNUM_VECTORn_OPERATOR_IMPLEMENTATION(size, Type)                 \
     template<class FloatingPoint, class Integral, typename std::enable_if<std::is_integral<Integral>::value && std::is_floating_point<FloatingPoint>::value, int>::type = 0> constexpr Type<Integral> operator*(FloatingPoint scalar, const Type<Integral>& vector) { \
         return vector*scalar;                                               \
     }

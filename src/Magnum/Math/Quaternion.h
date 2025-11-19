@@ -482,7 +482,7 @@ template<class T> class Quaternion {
          *
          * @see @ref xyzw(), @ref wxyz()
          */
-        Vector3<T>& vector() { return _vector; }
+        CORRADE_CONSTEXPR14 Vector3<T>& vector() { return _vector; }
         /* Returning const so it's possible to call constexpr functions on the
            result. WTF, C++?! */
         constexpr const Vector3<T> vector() const { return _vector; } /**< @overload */
@@ -492,7 +492,7 @@ template<class T> class Quaternion {
          *
          * @see @ref xyzw(), @ref wxyz()
          */
-        T& scalar() { return _scalar; }
+        CORRADE_CONSTEXPR14 T& scalar() { return _scalar; }
         constexpr T scalar() const { return _scalar; } /**< @overload */
 
         /**
@@ -801,7 +801,7 @@ template<class T> class Quaternion {
          *      \boldsymbol v' = qvq = q [\boldsymbol v, 0] q
          * @f]
          * You can use @ref reflection() to create a quaternion reflecting
-         * along given normal. Note that it's **not possible to combine
+         * along given normal. Note that it's *not* possible to combine
          * reflections and rotations with the usual quaternion multiplication.
          * Assuming a (normalized) rotation quaternion @f$ r @f$, a combined
          * rotation and reflection of vector @f$ v @f$ would look like this

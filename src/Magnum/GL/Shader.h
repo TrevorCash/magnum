@@ -575,7 +575,7 @@ class MAGNUM_GL_EXPORT Shader: public AbstractObject {
          * Unlike a shader created using a constructor, the OpenGL object is by
          * default not deleted on destruction, use @p flags for different
          * behavior.
-         * @see @ref release()
+         * @see @ref release(), @ref flags()
          */
         static Shader wrap(Type type, GLuint id, ObjectFlags flags = {}) {
             return Shader{type, id, flags};
@@ -645,6 +645,14 @@ class MAGNUM_GL_EXPORT Shader: public AbstractObject {
         /* MinGW complains loudly if the declaration doesn't also have inline */
         inline GLuint release();
 
+        /**
+         * @brief Object flags
+         * @m_since_latest
+         *
+         * @see @ref wrap()
+         */
+        ObjectFlags flags() const { return _flags; }
+
         #ifndef MAGNUM_TARGET_WEBGL
         /**
          * @brief Shader label
@@ -702,9 +710,9 @@ class MAGNUM_GL_EXPORT Shader: public AbstractObject {
          * @ref GL-Shader-errors "compilation error reporting". If it's empty,
          * the function is a no-op.
          *
-         * If the view is both @relativeref{Corrade,Containers::StringViewFlag::NullTerminated}
-         * and @relativeref{Corrade,Containers::StringViewFlag::Global}, it's
-         * directly referenced, otherwise a copy is made internally. For
+         * If the view is both @relativeref{Corrade,Containers::StringViewFlag::Global}
+         * and @relativeref{Corrade::Containers::StringViewFlag,NullTerminated},
+         * it's directly referenced, otherwise a copy is made internally. For
          * dynamic strings prefer to use the @ref addSource(Containers::String&&)
          * overload to avoid copies.
          * @see @ref addFile()

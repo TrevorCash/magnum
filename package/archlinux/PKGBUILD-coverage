@@ -76,16 +76,13 @@ check() {
     export CORRADE_TEST_COLOR=ON
     ctest --output-on-failure -j9 || true
 
+    # Keep in sync with PKGBUILD
     MAGNUM_DISABLE_EXTENSIONS="GL_ARB_invalidate_subdata GL_ARB_multi_bind GL_ARB_separate_shader_objects GL_ARB_texture_storage GL_ARB_texture_storage_multisample GL_ARB_texture_multisample GL_ARB_shading_language_420pack GL_ARB_explicit_uniform_location GL_ARB_explicit_attrib_location GL_ARB_texture_filter_anisotropic" ctest --output-on-failure -j9 -R GLTest || true
-    MAGNUM_DISABLE_EXTENSIONS="GL_ARB_direct_state_access GL_ARB_robustness GL_ARB_multi_bind" ctest --output-on-failure -j9 -R GLTest || true
-    MAGNUM_DISABLE_EXTENSIONS="GL_ARB_get_texture_sub_image" ctest --output-on-failure -j9 -R GLTest || true
-    MAGNUM_DISABLE_EXTENSIONS="GL_ARB_vertex_array_object" ctest --output-on-failure -j9 -R GLTest || true
-    MAGNUM_DISABLE_EXTENSIONS="GL_ARB_uniform_buffer_object GL_ARB_shader_storage_buffer_object" ctest --output-on-failure -j9 -R GLTest || true
-    MAGNUM_DISABLE_EXTENSIONS="GL_KHR_debug" ctest --output-on-failure -j9 -R GLTest || true
+    MAGNUM_DISABLE_EXTENSIONS="GL_ARB_direct_state_access GL_ARB_get_texture_sub_image GL_ARB_robustness" ctest --output-on-failure -j9 -R GLTest || true
+    MAGNUM_DISABLE_EXTENSIONS="GL_ARB_uniform_buffer_object GL_ARB_shader_storage_buffer_object GL_ARB_vertex_array_object GL_KHR_debug" ctest --output-on-failure -j9 -R GLTest || true
 
     # Run all Vulkan tests with llvmpipe as well
-    # Keep in sync with PKGBUILD, PKGBUILD-release and
-    # package/ci/unix-desktop-vulkan.sh
+    # Keep in sync with PKGBUILD and package/ci/unix-desktop-vulkan.sh
     MAGNUM_DEVICE=cpu ctest --output-on-failure -j9 -R VkTest || true
     for device in "" cpu; do
         MAGNUM_DEVICE=$device MAGNUM_VULKAN_VERSION=1.0 ctest --output-on-failure -j9 -R VkTest || true
@@ -94,9 +91,10 @@ check() {
 
     ./Debug/bin/magnum-al-info > /dev/null
     ./Debug/bin/magnum-al-info --extension-strings > /dev/null
+    ./Debug/bin/magnum-gl-info --extension-strings > /dev/null
     ./Debug/bin/magnum-gl-info --limits > /dev/null
-    # Not calling vk-info because currently it doesn't do anything that
-    # wouldn't be covered elsewhere (but it causes false positives in coverage)
+    ./Debug/bin/magnum-vk-info --extension-strings > /dev/null
+    ./Debug/bin/magnum-vk-info --features
 
     rm -rf coverage
     mkdir coverage

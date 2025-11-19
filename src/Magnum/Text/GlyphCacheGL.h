@@ -34,10 +34,10 @@
 #include "Magnum/configure.h"
 
 #ifdef MAGNUM_TARGET_GL
-#include "Magnum/GL/Texture.h"
-#ifndef MAGNUM_TARGET_GLES2
-#include "Magnum/GL/TextureArray.h"
+#ifdef MAGNUM_BUILD_DEPRECATED
+#include "Magnum/Math/Vector2.h" /* default argument in deprecated APIs */
 #endif
+#include "Magnum/GL/GL.h"
 #include "Magnum/Text/AbstractGlyphCache.h"
 
 namespace Magnum { namespace Text {
@@ -98,7 +98,13 @@ class MAGNUM_TEXT_EXPORT GlyphCacheGL: public AbstractGlyphCache {
          * @p format and @p size, use @ref AbstractGlyphCache(PixelFormat, const Vector3i&, PixelFormat, const Vector2i&, const Vector2i&)
          * to specify different values.
          */
+        #ifdef DOXYGEN_GENERATING_OUTPUT
         explicit GlyphCacheGL(PixelFormat format, const Vector2i& size, const Vector2i& padding = Vector2i{1});
+        #else
+        /* To avoid a Vector2 include */
+        explicit GlyphCacheGL(PixelFormat format, const Vector2i& size, const Vector2i& padding);
+        explicit GlyphCacheGL(PixelFormat format, const Vector2i& size);
+        #endif
 
         #ifdef MAGNUM_BUILD_DEPRECATED
         /**
@@ -154,7 +160,7 @@ class MAGNUM_TEXT_EXPORT GlyphCacheGL: public AbstractGlyphCache {
         explicit GlyphCacheGL(NoCreateT) noexcept;
 
         /** @brief Cache texture */
-        GL::Texture2D& texture() { return _texture; }
+        GL::Texture2D& texture();
 
     protected:
         /**
@@ -181,14 +187,23 @@ class MAGNUM_TEXT_EXPORT GlyphCacheGL: public AbstractGlyphCache {
          * into account.
          * @see @ref AbstractGlyphCache(PixelFormat, const Vector2i&, const Vector2i&)
          */
+        #ifdef DOXYGEN_GENERATING_OUTPUT
         explicit GlyphCacheGL(PixelFormat format, const Vector2i& size, PixelFormat processedFormat, const Vector2i& processedSize, const Vector2i& padding = Vector2i{1});
+        #else
+        /* To avoid a Vector2 include */
+        explicit GlyphCacheGL(PixelFormat format, const Vector2i& size, PixelFormat processedFormat, const Vector2i& processedSize, const Vector2i& padding);
+        explicit GlyphCacheGL(PixelFormat format, const Vector2i& size, PixelFormat processedFormat, const Vector2i& processedSize);
+        #endif
 
     #ifdef DOXYGEN_GENERATING_OUTPUT
     private:
     #else
     protected:
     #endif
-        GL::Texture2D _texture;
+        struct State;
+
+        /* Used by DistanceFieldGlyphCacheGL */
+        explicit GlyphCacheGL(Containers::Pointer<State>&& state) noexcept;
 
     private:
         MAGNUM_TEXT_LOCAL GlyphCacheFeatures doFeatures() const override;
@@ -211,8 +226,10 @@ Implementation of an @ref AbstractGlyphCache backed by a
 @ref GL::Texture2DArray, other than that equivalent to @ref GlyphCacheGL. See
 the @ref AbstractGlyphCache class documentation for information about setting
 up a glyph cache instance and filling it with glyphs, and @ref GlyphCacheGL for
-details on how the internal texture format is picked. The setup differs from
-@ref GlyphCacheGL only in specifying one extra dimension for size:
+details on how the internal texture format is picked. See the
+@ref DistanceFieldGlyphCacheArrayGL subclass for a variant that adds distance
+field processing on top. The setup differs from @ref GlyphCacheGL only in
+specifying one extra dimension for size:
 
 @snippet Text-gl.cpp GlyphCacheArrayGL-usage
 
@@ -246,7 +263,13 @@ class MAGNUM_TEXT_EXPORT GlyphCacheArrayGL: public AbstractGlyphCache {
          * @p format and @p size, use @ref AbstractGlyphCache(PixelFormat, const Vector3i&, PixelFormat, const Vector2i&, const Vector2i&)
          * to specify different values.
          */
+        #ifdef DOXYGEN_GENERATING_OUTPUT
         explicit GlyphCacheArrayGL(PixelFormat format, const Vector3i& size, const Vector2i& padding = Vector2i{1});
+        #else
+        /* To avoid a Vector2 include */
+        explicit GlyphCacheArrayGL(PixelFormat format, const Vector3i& size, const Vector2i& padding);
+        explicit GlyphCacheArrayGL(PixelFormat format, const Vector3i& size);
+        #endif
 
         /**
          * @brief Construct with a specific processed format and size
@@ -267,7 +290,13 @@ class MAGNUM_TEXT_EXPORT GlyphCacheArrayGL: public AbstractGlyphCache {
          * has @p processedSize.
          * @see @ref AbstractGlyphCache(PixelFormat, const Vector2i&, const Vector2i&)
          */
+        #ifdef DOXYGEN_GENERATING_OUTPUT
         explicit GlyphCacheArrayGL(PixelFormat format, const Vector3i& size, PixelFormat processedFormat, const Vector2i& processedSize, const Vector2i& padding = Vector2i{1});
+        #else
+        /* To avoid a Vector2 include */
+        explicit GlyphCacheArrayGL(PixelFormat format, const Vector3i& size, PixelFormat processedFormat, const Vector2i& processedSize, const Vector2i& padding);
+        explicit GlyphCacheArrayGL(PixelFormat format, const Vector3i& size, PixelFormat processedFormat, const Vector2i& processedSize);
+        #endif
 
         /**
          * @brief Construct without creating the internal state and the OpenGL texture object
@@ -286,19 +315,28 @@ class MAGNUM_TEXT_EXPORT GlyphCacheArrayGL: public AbstractGlyphCache {
         explicit GlyphCacheArrayGL(NoCreateT) noexcept;
 
         /** @brief Cache texture */
-        GL::Texture2DArray& texture() { return _texture; }
+        GL::Texture2DArray& texture();
 
     #ifdef DOXYGEN_GENERATING_OUTPUT
     private:
     #else
     protected:
     #endif
-        GL::Texture2DArray _texture;
+        struct State;
+
+        /* Used by DistanceFieldGlyphCacheArrayGL */
+        explicit GlyphCacheArrayGL(Containers::Pointer<State>&& state) noexcept;
 
     private:
         MAGNUM_TEXT_LOCAL GlyphCacheFeatures doFeatures() const override;
         /* These are not MAGNUM_TEXT_LOCAL because the test makes a subclass */
         void doSetImage(const Vector3i& offset, const ImageView3D& image) override;
+        /* Used if a subclass advertises GlyphCacheFeature::ImageProcessing /
+           ProcessedImageDownload in its doFeatures() */
+        void doSetProcessedImage(const Vector3i& offset, const ImageView3D& image) override;
+        #ifndef MAGNUM_TARGET_GLES
+        Image3D doProcessedImage() override;
+        #endif
 };
 #endif
 

@@ -81,6 +81,13 @@ struct TextureGLTest: OpenGLTester {
     #if !(defined(MAGNUM_TARGET_GLES2) && defined(MAGNUM_TARGET_WEBGL))
     void wrap3D();
     #endif
+    #ifndef MAGNUM_TARGET_GLES
+    void wrapCreateIfNotAlready1D();
+    #endif
+    void wrapCreateIfNotAlready2D();
+    #if !(defined(MAGNUM_TARGET_GLES2) && defined(MAGNUM_TARGET_WEBGL))
+    void wrapCreateIfNotAlready3D();
+    #endif
 
     #ifndef MAGNUM_TARGET_WEBGL
     #ifndef MAGNUM_TARGET_GLES
@@ -366,24 +373,18 @@ constexpr UnsignedByte CompressedData2D[]{
 const struct {
     const char* name;
     Containers::ArrayView<const UnsignedByte> data;
-    #ifndef MAGNUM_TARGET_GLES
     CompressedPixelStorage storage;
-    #endif
     Containers::ArrayView<const UnsignedByte> dataSparse;
     std::size_t offset;
 } CompressedPixelStorage2DData[]{
     {"default pixel storage",
         Containers::arrayView(CompressedData2D).exceptPrefix(16),
-        #ifndef MAGNUM_TARGET_GLES
         {},
-        #endif
         Containers::arrayView(CompressedData2D).exceptPrefix(16), 0},
     #ifndef MAGNUM_TARGET_GLES
     {"skip Y",
         Containers::arrayView(CompressedData2D).exceptPrefix(16),
         CompressedPixelStorage{}
-            .setCompressedBlockSize({4, 4, 1})
-            .setCompressedBlockDataSize(16)
             .setSkip({0, 4, 0}),
         Containers::arrayView(CompressedData2D), 16}
     #endif
@@ -453,10 +454,63 @@ const struct {
     {"skip Z",
         Containers::arrayView(CompressedData3D).exceptPrefix(16*4),
         CompressedPixelStorage{}
-            .setCompressedBlockSize({4, 4, 1})
-            .setCompressedBlockDataSize(16)
             .setSkip({0, 0, 4}),
         Containers::arrayView(CompressedData3D), 16*4}
+    #endif
+};
+
+/* Combination of CompressedZero3D (defined below) and CompressedData3D */
+constexpr UnsignedByte CompressedSubData3DComplete[]{
+    64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    144, 224, 128,   3,  80,   0, 129, 170,
+     84, 253,  73,  36, 109, 100, 107, 255,
+    64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+
+    64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    144, 232, 161, 135,  94, 244, 129, 170,
+     84, 253,  65,  34, 109, 100, 107, 255,
+    64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+
+    64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    144, 240, 194,  11,  47, 248, 130, 170,
+     84, 253,  65,  34, 109, 100, 107, 251,
+    64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+
+    64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    144, 247, 223, 143,  63, 252, 131, 170,
+     84, 253,  73,  34, 109, 100,  91, 251,
+    64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+};
+
+const struct {
+    const char* name;
+    CompressedPixelStorage storage;
+    Vector3i size, offset;
+    Containers::ArrayView<const UnsignedByte> dataSparse;
+} CompressedSubImage3DData[]{
+    {"upload full image at zero offset, default pixel storage",
+        {}, {12, 4, 4}, {},
+        Containers::arrayView(CompressedSubData3DComplete)},
+    #ifndef MAGNUM_TARGET_GLES
+    {"upload full image at zero offset, redundant row length & image height",
+        CompressedPixelStorage{}
+            .setRowLength(12)
+            .setImageHeight(4), {12, 4, 4}, {},
+        Containers::arrayView(CompressedSubData3DComplete)},
+    {"upload a slice of full image at zero offset, row length & image height",
+        CompressedPixelStorage{}
+            .setRowLength(12)
+            .setImageHeight(4), {8, 4, 4}, {},
+        Containers::arrayView(CompressedSubData3DComplete)},
+    #endif
+    {"upload a smaller image at offset, default pixel storage",
+        {}, {4, 4, 4}, {4, 0, 0},
+        Containers::arrayView(CompressedData3D).exceptPrefix(16*4)},
+    #ifndef MAGNUM_TARGET_GLES
+    {"upload a smaller image at offset, skip Z",
+        CompressedPixelStorage{}
+            .setSkip({0, 0, 4}), {4, 4, 4}, {4, 0, 0},
+        Containers::arrayView(CompressedData3D)}
     #endif
 };
 #endif
@@ -485,6 +539,13 @@ TextureGLTest::TextureGLTest() {
         &TextureGLTest::wrap2D,
         #if !(defined(MAGNUM_TARGET_GLES2) && defined(MAGNUM_TARGET_WEBGL))
         &TextureGLTest::wrap3D,
+        #endif
+        #ifndef MAGNUM_TARGET_GLES
+        &TextureGLTest::wrapCreateIfNotAlready1D,
+        #endif
+        &TextureGLTest::wrapCreateIfNotAlready2D,
+        #if !(defined(MAGNUM_TARGET_GLES2) && defined(MAGNUM_TARGET_WEBGL))
+        &TextureGLTest::wrapCreateIfNotAlready3D,
         #endif
 
         #ifndef MAGNUM_TARGET_WEBGL
@@ -672,16 +733,22 @@ TextureGLTest::TextureGLTest() {
         #ifndef MAGNUM_TARGET_GLES
         &TextureGLTest::compressedImage3DQueryView,
         #endif
+        }, Containers::arraySize(CompressedPixelStorage3DData));
+
+    addInstancedTests({
         &TextureGLTest::compressedSubImage3D,
         #ifndef MAGNUM_TARGET_GLES2
         &TextureGLTest::compressedSubImage3DBuffer,
         #endif
-        #ifndef MAGNUM_TARGET_GLES
+        }, Containers::arraySize(CompressedSubImage3DData));
+
+    #ifndef MAGNUM_TARGET_GLES
+    addInstancedTests({
         &TextureGLTest::compressedSubImage3DQuery,
         &TextureGLTest::compressedSubImage3DQueryView,
         &TextureGLTest::compressedSubImage3DQueryBuffer
-        #endif
         }, Containers::arraySize(CompressedPixelStorage3DData));
+    #endif
     #endif
 
     addTests({
@@ -869,6 +936,83 @@ void TextureGLTest::wrap3D() {
     /* ...so we can wrap it again */
     Texture3D::wrap(id);
     glDeleteTextures(1, &id);
+}
+#endif
+
+#ifndef MAGNUM_TARGET_GLES
+void TextureGLTest::wrapCreateIfNotAlready1D() {
+    /* Make an object and ensure it's created */
+    Texture1D texture;
+    texture.bind(0);
+    MAGNUM_VERIFY_NO_GL_ERROR();
+    CORRADE_COMPARE(texture.flags(), ObjectFlag::Created|ObjectFlag::DeleteOnDestruction);
+
+    /* Wrap into another object without ObjectFlag::Created being set, which is
+       a common usage pattern to make non-owning references. Then calling an
+       API that internally does createIfNotAlready() shouldn't assert just
+       because Created isn't set but the object is bound, instead it should
+       just mark it as such when it discovers it. */
+    Texture1D wrapped = Texture1D::wrap(texture.id());
+    CORRADE_COMPARE(wrapped.flags(), ObjectFlags{});
+
+    wrapped.label();
+    MAGNUM_VERIFY_NO_GL_ERROR();
+    CORRADE_COMPARE(wrapped.flags(), ObjectFlag::Created);
+}
+#endif
+
+void TextureGLTest::wrapCreateIfNotAlready2D() {
+    /* Make an object and ensure it's created */
+    Texture2D texture;
+    texture.bind(0);
+    MAGNUM_VERIFY_NO_GL_ERROR();
+    CORRADE_COMPARE(texture.flags(), ObjectFlag::Created|ObjectFlag::DeleteOnDestruction);
+
+    /* Wrap into another object without ObjectFlag::Created being set, which is
+       a common usage pattern to make non-owning references. Then calling an
+       API that internally does createIfNotAlready() shouldn't assert just
+       because Created isn't set but the object is bound, instead it should
+       just mark it as such when it discovers it. */
+    Texture2D wrapped = Texture2D::wrap(texture.id());
+    CORRADE_COMPARE(wrapped.flags(), ObjectFlags{});
+
+    #ifndef MAGNUM_TARGET_WEBGL
+    wrapped.label();
+    MAGNUM_VERIFY_NO_GL_ERROR();
+    CORRADE_COMPARE(wrapped.flags(), ObjectFlag::Created);
+    #else
+    CORRADE_SKIP("No API that would call createIfNotAlready() on WebGL, can't test.");
+    #endif
+}
+
+#if !(defined(MAGNUM_TARGET_GLES2) && defined(MAGNUM_TARGET_WEBGL))
+void TextureGLTest::wrapCreateIfNotAlready3D() {
+    #ifdef MAGNUM_TARGET_GLES2
+    if(!Context::current().isExtensionSupported<Extensions::OES::texture_3D>())
+        CORRADE_SKIP(Extensions::OES::texture_3D::string() << "is not supported.");
+    #endif
+
+    /* Make an object and ensure it's created */
+    Texture3D texture;
+    texture.bind(0);
+    MAGNUM_VERIFY_NO_GL_ERROR();
+    CORRADE_COMPARE(texture.flags(), ObjectFlag::Created|ObjectFlag::DeleteOnDestruction);
+
+    /* Wrap into another object without ObjectFlag::Created being set, which is
+       a common usage pattern to make non-owning references. Then calling an
+       API that internally does createIfNotAlready() shouldn't assert just
+       because Created isn't set but the object is bound, instead it should
+       just mark it as such when it discovers it. */
+    Texture3D wrapped = Texture3D::wrap(texture.id());
+    CORRADE_COMPARE(wrapped.flags(), ObjectFlags{});
+
+    #ifndef MAGNUM_TARGET_WEBGL
+    wrapped.label();
+    MAGNUM_VERIFY_NO_GL_ERROR();
+    CORRADE_COMPARE(wrapped.flags(), ObjectFlag::Created);
+    #else
+    CORRADE_SKIP("No API that would call createIfNotAlready() on WebGL, can't test.");
+    #endif
 }
 #endif
 
@@ -2178,9 +2322,7 @@ void TextureGLTest::compressedImage2D() {
 
     Texture2D texture;
     texture.setCompressedImage(0, CompressedImageView2D{
-        #ifndef MAGNUM_TARGET_GLES
         data.storage,
-        #endif
         CompressedPixelFormat::RGBAS3tcDxt3, Vector2i{4},
         data.dataSparse});
 
@@ -2223,9 +2365,7 @@ void TextureGLTest::compressedImage2DBuffer() {
 
     Texture2D texture;
     texture.setCompressedImage(0, CompressedBufferImage2D{
-        #ifndef MAGNUM_TARGET_GLES
         data.storage,
-        #endif
         CompressedPixelFormat::RGBAS3tcDxt3, Vector2i{4},
         data.dataSparse,
         BufferUsage::StaticDraw});
@@ -2320,9 +2460,7 @@ void TextureGLTest::compressedSubImage2D() {
     texture.setCompressedImage(0, CompressedImageView2D{CompressedPixelFormat::RGBAS3tcDxt3,
         {12, 4}, CompressedZero2D});
     texture.setCompressedSubImage(0, {4, 0}, CompressedImageView2D{
-        #ifndef MAGNUM_TARGET_GLES
         data.storage,
-        #endif
         CompressedPixelFormat::RGBAS3tcDxt3, Vector2i{4},
         data.dataSparse});
 
@@ -2365,9 +2503,7 @@ void TextureGLTest::compressedSubImage2DBuffer() {
     texture.setCompressedImage(0, CompressedImageView2D{CompressedPixelFormat::RGBAS3tcDxt3,
         {12, 4}, CompressedZero2D});
     texture.setCompressedSubImage(0, {4, 0}, CompressedBufferImage2D{
-        #ifndef MAGNUM_TARGET_GLES
         data.storage,
-        #endif
         CompressedPixelFormat::RGBAS3tcDxt3, Vector2i{4},
         data.dataSparse,
         BufferUsage::StaticDraw});
@@ -2399,8 +2535,6 @@ void TextureGLTest::compressedSubImage2DQuery() {
         CORRADE_SKIP(Extensions::EXT::texture_compression_s3tc::string() << "is not supported.");
     if(data.storage != CompressedPixelStorage{} && !Context::current().isExtensionSupported<Extensions::ARB::compressed_texture_pixel_storage>())
         CORRADE_SKIP(Extensions::ARB::compressed_texture_pixel_storage::string() << "is not supported.");
-    if(data.storage == CompressedPixelStorage{} && !Context::current().isExtensionSupported<Extensions::ARB::internalformat_query2>())
-        CORRADE_SKIP(Extensions::ARB::internalformat_query2::string() << "is not supported.");
 
     Texture2D texture;
     texture.setStorage(1, TextureFormat::CompressedRGBAS3tcDxt3, {12, 4})
@@ -2430,8 +2564,6 @@ void TextureGLTest::compressedSubImage2DQueryView() {
         CORRADE_SKIP(Extensions::EXT::texture_compression_s3tc::string() << "is not supported.");
     if(data.storage != CompressedPixelStorage{} && !Context::current().isExtensionSupported<Extensions::ARB::compressed_texture_pixel_storage>())
         CORRADE_SKIP(Extensions::ARB::compressed_texture_pixel_storage::string() << "is not supported.");
-    if(data.storage == CompressedPixelStorage{} && !Context::current().isExtensionSupported<Extensions::ARB::internalformat_query2>())
-        CORRADE_SKIP(Extensions::ARB::internalformat_query2::string() << "is not supported.");
 
     Texture2D texture;
     texture.setStorage(1, TextureFormat::CompressedRGBAS3tcDxt3, {12, 4})
@@ -2463,8 +2595,6 @@ void TextureGLTest::compressedSubImage2DQueryBuffer() {
         CORRADE_SKIP(Extensions::EXT::texture_compression_s3tc::string() << "is not supported.");
     if(data.storage != CompressedPixelStorage{} && !Context::current().isExtensionSupported<Extensions::ARB::compressed_texture_pixel_storage>())
         CORRADE_SKIP(Extensions::ARB::compressed_texture_pixel_storage::string() << "is not supported.");
-    if(data.storage == CompressedPixelStorage{} && !Context::current().isExtensionSupported<Extensions::ARB::internalformat_query2>())
-        CORRADE_SKIP(Extensions::ARB::internalformat_query2::string() << "is not supported.");
 
     Texture2D texture;
     texture.setStorage(1, TextureFormat::CompressedRGBAS3tcDxt3, {12, 4})
@@ -2745,8 +2875,10 @@ void TextureGLTest::subImage3DQueryBuffer() {
     MAGNUM_VERIFY_NO_GL_ERROR();
 
     CORRADE_COMPARE(image.size(), Vector3i{2});
-    CORRADE_EXPECT_FAIL_IF(Context::current().detectedDriver() & Context::DetectedDriver::Mesa,
-        "Mesa has this broken since 21.2, worked fine with 21.1.");
+    /* Works fine with llvmpipe. No idea about Mesa AMD and such. */
+    CORRADE_EXPECT_FAIL_IF(
+        Context::current().rendererString().contains("Mesa Intel(R)"),
+        "Mesa Intel has this broken since 21.2, worked fine with 21.1.");
     CORRADE_COMPARE_AS(Containers::arrayCast<UnsignedByte>(imageData).exceptPrefix(data.offset),
         data.data,
         TestSuite::Compare::Container);
@@ -2891,33 +3023,8 @@ constexpr UnsignedByte CompressedZero3D[3*4*16]{
 };
 #endif
 
-#ifndef MAGNUM_TARGET_GLES
-/* Combination of CompressedZero3D and CompressedData3D */
-constexpr UnsignedByte CompressedSubData3DComplete[]{
-    64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    144, 224, 128,   3,  80,   0, 129, 170,
-     84, 253,  73,  36, 109, 100, 107, 255,
-    64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-
-    64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    144, 232, 161, 135,  94, 244, 129, 170,
-     84, 253,  65,  34, 109, 100, 107, 255,
-    64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-
-    64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    144, 240, 194,  11,  47, 248, 130, 170,
-     84, 253,  65,  34, 109, 100, 107, 251,
-    64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-
-    64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    144, 247, 223, 143,  63, 252, 131, 170,
-     84, 253,  73,  34, 109, 100,  91, 251,
-    64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
-};
-#endif
-
 void TextureGLTest::compressedSubImage3D() {
-    auto&& data = CompressedPixelStorage3DData[testCaseInstanceId()];
+    auto&& data = CompressedSubImage3DData[testCaseInstanceId()];
     setTestCaseDescription(data.name);
 
     #if defined(MAGNUM_TARGET_GLES2) && !defined(MAGNUM_TARGET_WEBGL)
@@ -2936,8 +3043,8 @@ void TextureGLTest::compressedSubImage3D() {
     Texture3D texture;
     texture.setCompressedImage(0, CompressedImageView3D{CompressedPixelFormat::RGBABptcUnorm,
         {12, 4, 4}, CompressedZero3D});
-    texture.setCompressedSubImage(0, {4, 0, 0}, CompressedImageView3D{data.storage,
-        CompressedPixelFormat::RGBABptcUnorm, Vector3i{4},
+    texture.setCompressedSubImage(0, data.offset, CompressedImageView3D{data.storage,
+        CompressedPixelFormat::RGBABptcUnorm, data.size,
         data.dataSparse});
 
     MAGNUM_VERIFY_NO_GL_ERROR();
@@ -2951,8 +3058,43 @@ void TextureGLTest::compressedSubImage3D() {
     CORRADE_COMPARE(image.size(), (Vector3i{12, 4, 4}));
 
     {
-        CORRADE_EXPECT_FAIL_IF(data.storage != CompressedPixelStorage{} && (Context::current().detectedDriver() & Context::DetectedDriver::NVidia),
-            "Compressed 3D pixel storage behaves weirdly with BPTC compression on NVidia.");
+        /* This "works" if running the test cases that have a default pixel
+           storage as the first ever, i.e. with no test before setting
+           GL_UNPACK_COMPRESSED_BLOCK_WIDTH etc. Which used to be the common
+           case back when compressed block properties were meant to be
+           specified manually in CompressedPixelStorage, and so this particular
+           test case seemed to pass on NVidia and seemed to only behave weird
+           with the Z skip.
+
+           But the block properties are now taken implicitly from the format
+           and set internally almost always, thus resulting in this test being
+           broken in almost all cases. I tried many different things, including
+           uploading slice-by-slice (and thus avoiding the need to set Z skip),
+           but as soon as the block size state is non-zero, only the very first
+           slice uploaded, no other. Using setStorage() instead of setImage()
+           didn't make any difference, although such a change is known to work
+           around certain bugs in cube maps.
+
+           One option I refuse to try out is reverting the change in
+           https://github.com/mosra/magnum/commit/214dd5dbadf4bba8884e2cafed1eced838cda977
+           -- i.e., it seems that NV treats 3D BPTC blocks as cubes, being
+           4x4x4 instead of 4x4x1, and then uploads them as such, which might
+           *partially* explain what's going on in here. But even if reordering
+           data in such a way would make some more tests pass, it'd still limit
+           the upload to be only possible with multiples of four slices, which
+           isn't really any better.
+
+           Thus, I fear, it's unfixable. Fortunately it's only the case of 3D
+           textures, which only support BPTC / BC7. 2D arrays or cubemaps don't
+           seem to exhibit any similar bug. 3D ASTC formats would theoretically
+           be another format that works with 3D textures, but even 2D ASTC
+           still isn't exposed by NVidia even in 2025, so that's out of
+           question. The workaround is shown in the passing tests, i.e.
+           uploading whole slices. */
+        Int pixelStoreBlockPropertiesSet = 0;
+        glGetIntegerv(GL_UNPACK_COMPRESSED_BLOCK_WIDTH, &pixelStoreBlockPropertiesSet);
+        CORRADE_EXPECT_FAIL_IF((pixelStoreBlockPropertiesSet || data.storage != CompressedPixelStorage{}) && data.size != (Vector3i{12, 4, 4}) && (Context::current().detectedDriver() & Context::DetectedDriver::NVidia),
+            "Compressed 3D texture upload behaves weirdly on NVidia if non-default pixel storage is used and not uploading the whole image.");
         CORRADE_COMPARE_AS(Containers::arrayCast<UnsignedByte>(image.data()),
             Containers::arrayView(CompressedSubData3DComplete),
             TestSuite::Compare::Container);
@@ -2963,7 +3105,7 @@ void TextureGLTest::compressedSubImage3D() {
 
 #ifndef MAGNUM_TARGET_GLES2
 void TextureGLTest::compressedSubImage3DBuffer() {
-    auto&& data = CompressedPixelStorage3DData[testCaseInstanceId()];
+    auto&& data = CompressedSubImage3DData[testCaseInstanceId()];
     setTestCaseDescription(data.name);
 
     #ifndef MAGNUM_TARGET_GLES
@@ -2979,8 +3121,8 @@ void TextureGLTest::compressedSubImage3DBuffer() {
     Texture3D texture;
     texture.setCompressedImage(0, CompressedImageView3D{CompressedPixelFormat::RGBABptcUnorm,
         {12, 4, 4}, CompressedZero3D});
-    texture.setCompressedSubImage(0, {4, 0, 0}, CompressedImageView3D{data.storage,
-        CompressedPixelFormat::RGBABptcUnorm, Vector3i{4},
+    texture.setCompressedSubImage(0, data.offset, CompressedImageView3D{data.storage,
+        CompressedPixelFormat::RGBABptcUnorm, data.size,
         data.dataSparse});
 
     MAGNUM_VERIFY_NO_GL_ERROR();
@@ -2995,8 +3137,11 @@ void TextureGLTest::compressedSubImage3DBuffer() {
     CORRADE_COMPARE(image.size(), (Vector3i{12, 4, 4}));
 
     {
-        CORRADE_EXPECT_FAIL_IF(data.storage != CompressedPixelStorage{} && (Context::current().detectedDriver() & Context::DetectedDriver::NVidia),
-            "Compressed 3D pixel storage behaves weirdly with BPTC compression on NVidia.");
+        /* Same as in compressedSubImage3D(), see comment there for details */
+        Int pixelStoreBlockPropertiesSet = 0;
+        glGetIntegerv(GL_UNPACK_COMPRESSED_BLOCK_WIDTH, &pixelStoreBlockPropertiesSet);
+        CORRADE_EXPECT_FAIL_IF((pixelStoreBlockPropertiesSet || data.storage != CompressedPixelStorage{}) && data.size != (Vector3i{12, 4, 4}) && (Context::current().detectedDriver() & Context::DetectedDriver::NVidia),
+            "Compressed 3D texture upload behaves weirdly on NVidia if non-default pixel storage is used and not uploading the whole image.");
         CORRADE_COMPARE_AS(Containers::arrayCast<UnsignedByte>(imageData),
             Containers::arrayView(CompressedSubData3DComplete),
             TestSuite::Compare::Container);
@@ -3016,8 +3161,6 @@ void TextureGLTest::compressedSubImage3DQuery() {
         CORRADE_SKIP(Extensions::ARB::texture_compression_bptc::string() << "is not supported.");
     if(data.storage != CompressedPixelStorage{} && !Context::current().isExtensionSupported<Extensions::ARB::compressed_texture_pixel_storage>())
         CORRADE_SKIP(Extensions::ARB::compressed_texture_pixel_storage::string() << "is not supported.");
-    if(data.storage == CompressedPixelStorage{} && !Context::current().isExtensionSupported<Extensions::ARB::internalformat_query2>())
-        CORRADE_SKIP(Extensions::ARB::internalformat_query2::string() << "is not supported.");
 
     Texture3D texture;
     texture.setStorage(1, TextureFormat::CompressedRGBABptcUnorm, {12, 4, 4})
@@ -3050,8 +3193,6 @@ void TextureGLTest::compressedSubImage3DQueryView() {
         CORRADE_SKIP(Extensions::ARB::texture_compression_bptc::string() << "is not supported.");
     if(data.storage != CompressedPixelStorage{} && !Context::current().isExtensionSupported<Extensions::ARB::compressed_texture_pixel_storage>())
         CORRADE_SKIP(Extensions::ARB::compressed_texture_pixel_storage::string() << "is not supported.");
-    if(data.storage == CompressedPixelStorage{} && !Context::current().isExtensionSupported<Extensions::ARB::internalformat_query2>())
-        CORRADE_SKIP(Extensions::ARB::internalformat_query2::string() << "is not supported.");
 
     Texture3D texture;
     texture.setStorage(1, TextureFormat::CompressedRGBABptcUnorm, {12, 4, 4})
@@ -3086,8 +3227,6 @@ void TextureGLTest::compressedSubImage3DQueryBuffer() {
         CORRADE_SKIP(Extensions::ARB::texture_compression_bptc::string() << "is not supported.");
     if(data.storage != CompressedPixelStorage{} && !Context::current().isExtensionSupported<Extensions::ARB::compressed_texture_pixel_storage>())
         CORRADE_SKIP(Extensions::ARB::compressed_texture_pixel_storage::string() << "is not supported.");
-    if(data.storage == CompressedPixelStorage{} && !Context::current().isExtensionSupported<Extensions::ARB::internalformat_query2>())
-        CORRADE_SKIP(Extensions::ARB::internalformat_query2::string() << "is not supported.");
 
     Texture3D texture;
     texture.setStorage(1, TextureFormat::CompressedRGBABptcUnorm, {12, 4, 4})

@@ -181,7 +181,7 @@ class MAGNUM_GL_EXPORT TransformFeedback: public AbstractObject {
          * object. Unlike renderbuffer created using constructor, the OpenGL
          * object is by default not deleted on destruction, use @p flags for
          * different behavior.
-         * @see @ref release()
+         * @see @ref release(), @ref flags()
          */
         static TransformFeedback wrap(GLuint id, ObjectFlags flags = {}) {
             return TransformFeedback{id, flags};
@@ -249,6 +249,14 @@ class MAGNUM_GL_EXPORT TransformFeedback: public AbstractObject {
          */
         /* MinGW complains loudly if the declaration doesn't also have inline */
         inline GLuint release();
+
+        /**
+         * @brief Object flags
+         * @m_since_latest
+         *
+         * @see @ref wrap()
+         */
+        ObjectFlags flags() const { return _flags; }
 
         #ifndef MAGNUM_TARGET_WEBGL
         /**
@@ -428,7 +436,9 @@ class MAGNUM_GL_EXPORT TransformFeedback: public AbstractObject {
 
         void bindInternal();
 
+        #ifndef MAGNUM_TARGET_WEBGL
         void MAGNUM_GL_LOCAL createIfNotAlready();
+        #endif
 
         static void MAGNUM_GL_LOCAL createImplementationDefault(TransformFeedback& self);
         #ifndef MAGNUM_TARGET_GLES

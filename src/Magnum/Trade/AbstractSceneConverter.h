@@ -2121,7 +2121,7 @@ class MAGNUM_TRADE_EXPORT AbstractSceneConverter: public PluginManager::Abstract
          * The @p filename string is guaranteed to stay in scope until a call
          * to @ref doEndFile(). It's not guaranteed to be
          * @relativeref{Corrade,Containers::StringViewFlag::Global} or
-         * @relativeref{Corrade,Containers::StringViewFlag::NullTerminated},
+         * @relativeref{Corrade::Containers::StringViewFlag,NullTerminated},
          * however.
          */
         virtual bool doBeginFile(Containers::StringView filename);
@@ -2487,7 +2487,7 @@ updated interface string.
 */
 /* Silly indentation to make the string appear in pluginInterface() docs */
 #define MAGNUM_TRADE_ABSTRACTSCENECONVERTER_PLUGIN_INTERFACE /* [interface] */ \
-"cz.mosra.magnum.Trade.AbstractSceneConverter/0.2.2"
+"cz.mosra.magnum.Trade.AbstractSceneConverter/0.2.3"
 /* [interface] */
 
 }}

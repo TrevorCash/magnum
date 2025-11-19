@@ -81,7 +81,13 @@ template<class T> class Dual {
         #ifdef DOXYGEN_GENERATING_OUTPUT
         constexpr explicit Dual(ZeroInitT) noexcept;
         #else
-        template<class U = T, typename std::enable_if<std::is_standard_layout<U>::value && std::is_trivial<U>::value, int>::type = 0> constexpr explicit Dual(ZeroInitT) noexcept: _real{}, _dual{} {}
+        template<class U = T, typename std::enable_if<
+            #ifdef CORRADE_NO_STD_IS_TRIVIALLY_TRAITS
+            std::is_standard_layout<U>::value && std::has_trivial_default_constructor<U>::value
+            #else
+            std::is_standard_layout<U>::value && std::is_trivially_constructible<U>::value
+            #endif
+        , int>::type = 0> constexpr explicit Dual(ZeroInitT) noexcept: _real{}, _dual{} {}
         template<class U = T, typename std::enable_if<std::is_constructible<U, ZeroInitT>::value, int>::type = 0>
         constexpr explicit Dual(ZeroInitT) noexcept: _real{ZeroInit}, _dual{ZeroInit} {}
         #endif
@@ -90,7 +96,13 @@ template<class T> class Dual {
         #ifdef DOXYGEN_GENERATING_OUTPUT
         explicit Dual(NoInitT) noexcept;
         #else
-        template<class U = T, typename std::enable_if<std::is_standard_layout<U>::value && std::is_trivial<U>::value, int>::type = 0> explicit Dual(Magnum::NoInitT) noexcept {}
+        template<class U = T, typename std::enable_if<
+            #ifdef CORRADE_NO_STD_IS_TRIVIALLY_TRAITS
+            std::is_standard_layout<U>::value && std::has_trivial_default_constructor<U>::value
+            #else
+            std::is_standard_layout<U>::value && std::is_trivially_constructible<U>::value
+            #endif
+        , int>::type = 0> explicit Dual(Magnum::NoInitT) noexcept {}
         template<class U = T, typename std::enable_if<std::is_constructible<U, Magnum::NoInitT>::value, int>::type = 0> explicit Dual(Magnum::NoInitT) noexcept: _real{Magnum::NoInit}, _dual{Magnum::NoInit} {}
         #endif
 
@@ -173,7 +185,7 @@ template<class T> class Dual {
          *
          * @see @ref data()
          */
-        T& real() { return _real; }
+        CORRADE_CONSTEXPR14 T& real() { return _real; }
         /* Returning const so it's possible to call constexpr functions on the
            result. WTF, C++?! */
         constexpr const T real() const { return _real; } /**< @overload */
@@ -183,7 +195,7 @@ template<class T> class Dual {
          *
          * @see @ref data()
          */
-        T& dual() { return _dual; }
+        CORRADE_CONSTEXPR14 T& dual() { return _dual; }
         /* Returning const so it's possible to call constexpr functions on the
            result. WTF, C++?! */
         constexpr const T dual() const { return _dual; } /**< @overload */
@@ -344,7 +356,7 @@ template<class T, class U
 }
 
 #ifndef DOXYGEN_GENERATING_OUTPUT
-#define MAGNUM_DUAL_SUBCLASS_IMPLEMENTATION(Type, Underlying, Multiplicable) \
+#define _MAGNUM_DUAL_SUBCLASS_IMPLEMENTATION(Type, Underlying, Multiplicable) \
     Type<T> operator+() const {                                             \
         return Math::Dual<Underlying<T>>::operator+();                      \
     }                                                                       \
@@ -379,7 +391,7 @@ template<class T, class U
     }
 
 /* DualComplex needs its own special implementation of multiplication/division */
-#define MAGNUM_DUAL_SUBCLASS_MULTIPLICATION_IMPLEMENTATION(Type, Underlying) \
+#define _MAGNUM_DUAL_SUBCLASS_MULTIPLICATION_IMPLEMENTATION(Type, Underlying) \
     template<class U> Type<T> operator*(const Math::Dual<U>& other) const { \
         return Math::Dual<Underlying<T>>::operator*(other);                 \
     }                                                                       \
@@ -393,7 +405,7 @@ template<class T, class U
         return Math::Dual<Underlying<T>>::operator/(other);                 \
     }
 
-#define MAGNUM_DUAL_OPERATOR_IMPLEMENTATION(Type, Underlying, Multiplicable) \
+#define _MAGNUM_DUAL_OPERATOR_IMPLEMENTATION(Type, Underlying, Multiplicable) \
     template<class T> inline Type<T> operator*(const Math::Dual<Multiplicable>& a, const Type<T>& b) { \
         return a*static_cast<const Math::Dual<Underlying<T>>&>(b);          \
     }                                                                       \

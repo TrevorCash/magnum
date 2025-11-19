@@ -103,16 +103,29 @@ Int AbstractFramebuffer::maxDualSourceDrawBuffers() {
 }
 #endif
 
+#ifndef MAGNUM_TARGET_WEBGL
 void AbstractFramebuffer::createIfNotAlready() {
-    if(_flags & ObjectFlag::Created) return;
+    if(_flags & ObjectFlag::Created)
+        return;
 
     /* glGen*() does not create the object, just reserves the name. Some
        commands (such as glObjectLabel()) operate with IDs directly and they
        require the object to be created. Binding the framebuffer finally
        creates it. Also all EXT DSA functions implicitly create it. */
     bindInternal();
-    CORRADE_INTERNAL_ASSERT(_flags & ObjectFlag::Created);
+
+    /* In some cases, such as when this function is called on a object created
+       using wrap(), ObjectFlag::Created might not be set but bindInternal()
+       above was a no-op as the object was already bound somewhere. In that
+       case assume that, since it's bound, it's already created, and we just
+       didn't know. See the wrapCreateIfNotAlready() test for a repro case.
+
+       Note that the branch is done this way instead of an unconditional |= to
+       make code coverage report that this codepath is indeed tested. */
+    if(!(_flags >= ObjectFlag::Created))
+        _flags |= ObjectFlag::Created;
 }
+#endif
 
 void AbstractFramebuffer::bind() {
     bindInternal(FramebufferTarget::Draw);
@@ -134,7 +147,8 @@ void AbstractFramebuffer::bindInternal(FramebufferTarget target) {
 void AbstractFramebuffer::bindImplementationSingle(AbstractFramebuffer& self, FramebufferTarget) {
     Implementation::FramebufferState& state = Context::current().state().framebuffer;
     CORRADE_INTERNAL_ASSERT(state.readBinding == state.drawBinding);
-    if(state.readBinding == self._id) return;
+    if(state.readBinding == self._id)
+        return;
 
     state.readBinding = state.drawBinding = self._id;
 
@@ -151,10 +165,12 @@ void AbstractFramebuffer::bindImplementationDefault(AbstractFramebuffer& self, F
     Implementation::FramebufferState& state = Context::current().state().framebuffer;
 
     if(target == FramebufferTarget::Read) {
-        if(state.readBinding == self._id) return;
+        if(state.readBinding == self._id)
+            return;
         state.readBinding = self._id;
     } else if(target == FramebufferTarget::Draw) {
-        if(state.drawBinding == self._id) return;
+        if(state.drawBinding == self._id)
+            return;
         state.drawBinding = self._id;
     } else CORRADE_INTERNAL_ASSERT_UNREACHABLE(); /* LCOV_EXCL_LINE */
 
@@ -499,25 +515,35 @@ void AbstractFramebuffer::copySubImage(const Range2Di& rectangle, CubeMapTexture
 }
 #endif
 
+#if !(defined(MAGNUM_TARGET_WEBGL) && defined(MAGNUM_TARGET_GLES2))
 void AbstractFramebuffer::invalidateImplementationNoOp(AbstractFramebuffer&, GLsizei, const GLenum* const) {}
 
 void AbstractFramebuffer::invalidateImplementationDefault(AbstractFramebuffer& self, const GLsizei count, const GLenum* const attachments) {
     #ifndef MAGNUM_TARGET_GLES2
     glInvalidateFramebuffer(GLenum(self.bindInternal()), count, attachments);
-    #elif !defined(CORRADE_TARGET_EMSCRIPTEN)
-    glDiscardFramebufferEXT(GLenum(self.bindInternal()), count, attachments);
     #else
-    static_cast<void>(self);
-    static_cast<void>(count);
-    static_cast<void>(attachments);
-    CORRADE_INTERNAL_ASSERT_UNREACHABLE(); /* LCOV_EXCL_LINE */
+    glDiscardFramebufferEXT(GLenum(self.bindInternal()), count, attachments);
     #endif
 }
+
+#ifndef MAGNUM_TARGET_WEBGL
+void AbstractFramebuffer::invalidateImplementationNVidiaDrawFramebuffer(AbstractFramebuffer& self, const GLsizei count, const GLenum* const attachments) {
+    /* See the "nv-framebuffer-invalidation-wants-draw-binding" workaround for
+       details */
+    self.bindInternal(FramebufferTarget::Draw);
+    #ifndef MAGNUM_TARGET_GLES2
+    glInvalidateFramebuffer(GL_DRAW_FRAMEBUFFER, count, attachments);
+    #else
+    glDiscardFramebufferEXT(GL_DRAW_FRAMEBUFFER_APPLE, count, attachments);
+    #endif
+}
+#endif
 
 #ifndef MAGNUM_TARGET_GLES
 void AbstractFramebuffer::invalidateImplementationDSA(AbstractFramebuffer& self, const GLsizei count, const GLenum* const attachments) {
     glInvalidateNamedFramebufferData(self._id, count, attachments);
 }
+#endif
 #endif
 
 #ifndef MAGNUM_TARGET_GLES2
@@ -526,6 +552,15 @@ void AbstractFramebuffer::invalidateImplementationNoOp(AbstractFramebuffer&, GLs
 void AbstractFramebuffer::invalidateImplementationDefault(AbstractFramebuffer& self, const GLsizei count, const GLenum* const attachments, const Range2Di& rectangle) {
     glInvalidateSubFramebuffer(GLenum(self.bindInternal()), count, attachments, rectangle.left(), rectangle.bottom(), rectangle.sizeX(), rectangle.sizeY());
 }
+
+#ifndef MAGNUM_TARGET_WEBGL
+void AbstractFramebuffer::invalidateImplementationNVidiaDrawFramebuffer(AbstractFramebuffer& self, const GLsizei count, const GLenum* const attachments, const Range2Di& rectangle) {
+    /* See the "nv-framebuffer-invalidation-wants-draw-binding" workaround for
+       details */
+    self.bindInternal(FramebufferTarget::Draw);
+    glInvalidateSubFramebuffer(GL_DRAW_FRAMEBUFFER, count, attachments, rectangle.left(), rectangle.bottom(), rectangle.sizeX(), rectangle.sizeY());
+}
+#endif
 
 #ifndef MAGNUM_TARGET_GLES
 void AbstractFramebuffer::invalidateImplementationDSA(AbstractFramebuffer& self, const GLsizei count, const GLenum* const attachments, const Range2Di& rectangle) {

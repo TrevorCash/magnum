@@ -128,7 +128,7 @@ for power-of-two sizes.
 
 @htmlinclude atlas-landfill.svg
 
-* *The Trash Algorithm.* Naming credit goes to [\@lacyyy](https://github.com/lacyyy).
+* *The Trash Algorithm.*
 
 @section TextureTools-AtlasLandfill-usage Example usage
 
@@ -225,6 +225,20 @@ class MAGNUM_TEXTURETOOLS_EXPORT AtlasLandfill {
          * Same as calling @ref AtlasLandfill with depth set to @cpp 1 @ce.
          */
         explicit AtlasLandfill(const Vector2i& size);
+
+        /**
+         * @brief Construct without creating the internal state
+         * @m_since_latest
+         *
+         * The constructed instance is equivalent to moved-from state, i.e. no
+         * APIs can be safely called on the object. Useful in cases where you
+         * will overwrite the instance later anyway. Move another object over
+         * it to make it useful.
+         *
+         * Note that this is a low-level and a potentially dangerous API, see
+         * the documentation of @ref NoCreate for alternatives.
+         */
+        explicit AtlasLandfill(NoCreateT) noexcept;
 
         /** @brief Copying is not allowed */
         AtlasLandfill(const AtlasLandfill&) = delete;
@@ -350,7 +364,7 @@ class MAGNUM_TEXTURETOOLS_EXPORT AtlasLandfill {
          *
          * The @p sizes, @p offsets and @p rotations views are expected to have
          * the same size. The @p sizes are all expected to be not larger than
-         * @ref size() after appying padding and then a rotation based on
+         * @ref size() after applying padding and then a rotation based on
          * @ref AtlasLandfillFlag::RotatePortrait or
          * @relativeref{AtlasLandfillFlag,RotateLandscape} being set. If
          * neither @relativeref{AtlasLandfillFlag,RotatePortrait} nor

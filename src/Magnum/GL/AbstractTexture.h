@@ -339,12 +339,6 @@ class MAGNUM_GL_EXPORT AbstractTexture: public AbstractObject {
         GLuint id() const { return _id; }
 
         /**
-         * @brief OpenGL texture target
-         * @m_since_latest
-         */
-        GLenum target() const { return _target; }
-
-        /**
          * @brief Release OpenGL object
          *
          * Releases ownership of OpenGL texture object and returns its ID so it
@@ -356,6 +350,23 @@ class MAGNUM_GL_EXPORT AbstractTexture: public AbstractObject {
          *      @ref Texture::wrap(), @ref TextureArray::wrap()
          */
         GLuint release();
+
+        /**
+         * @brief Object flags
+         * @m_since_latest
+         *
+         * @see @ref BufferTexture::wrap(), @ref CubeMapTexture::wrap(),
+         *      @ref CubeMapTextureArray::wrap(),
+         *      @ref MultisampleTexture::wrap(), @ref RectangleTexture::wrap(),
+         *      @ref Texture::wrap(), @ref TextureArray::wrap()
+         */
+        ObjectFlags flags() const { return _flags; }
+
+        /**
+         * @brief OpenGL texture target
+         * @m_since_latest
+         */
+        GLenum target() const { return _target; }
 
         #ifndef MAGNUM_TARGET_WEBGL
         /**
@@ -442,7 +453,9 @@ class MAGNUM_GL_EXPORT AbstractTexture: public AbstractObject {
         explicit AbstractTexture(NoCreateT, GLenum target) noexcept: _target{target}, _id{0}, _flags{ObjectFlag::DeleteOnDestruction} {}
         explicit AbstractTexture(GLuint id, GLenum target, ObjectFlags flags) noexcept: _target{target}, _id{id}, _flags{flags} {}
 
+        #ifndef MAGNUM_TARGET_WEBGL
         void MAGNUM_GL_LOCAL createIfNotAlready();
+        #endif
 
         #if !defined(MAGNUM_TARGET_GLES2) && !defined(MAGNUM_TARGET_WEBGL)
         void bindImageInternal(Int imageUnit, Int level, bool layered, Int layer, ImageAccess access, ImageFormat format);
@@ -542,10 +555,6 @@ class MAGNUM_GL_EXPORT AbstractTexture: public AbstractObject {
         static void MAGNUM_GL_LOCAL createImplementationDefault(AbstractTexture& self);
         #ifndef MAGNUM_TARGET_GLES
         static void MAGNUM_GL_LOCAL createImplementationDSA(AbstractTexture& self);
-        #endif
-
-        #ifndef MAGNUM_TARGET_GLES
-        template<UnsignedInt dimensions> std::size_t MAGNUM_GL_LOCAL compressedSubImageSize(TextureFormat format, const Math::Vector<dimensions, Int>& size);
         #endif
 
         static void MAGNUM_GL_LOCAL bindImplementationDefault(AbstractTexture& self, GLint textureUnit);

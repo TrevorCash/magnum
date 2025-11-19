@@ -778,7 +778,9 @@ class MAGNUM_GL_EXPORT AbstractFramebuffer {
             return *this;
         }
 
+        #ifndef MAGNUM_TARGET_WEBGL
         void MAGNUM_GL_LOCAL createIfNotAlready();
+        #endif
 
         void MAGNUM_GL_LOCAL bindInternal(FramebufferTarget target);
         FramebufferTarget MAGNUM_GL_LOCAL bindInternal();
@@ -891,15 +893,23 @@ class MAGNUM_GL_EXPORT AbstractFramebuffer {
         static void MAGNUM_GL_LOCAL copySub3DImplementationDSA(const Range2Di& rectangle, AbstractTexture& texture, Int level, const Vector3i& offset);
         #endif
 
+        #if !(defined(MAGNUM_TARGET_WEBGL) && defined(MAGNUM_TARGET_GLES2))
         static void MAGNUM_GL_LOCAL invalidateImplementationNoOp(AbstractFramebuffer& self, GLsizei, const GLenum*);
         static void MAGNUM_GL_LOCAL invalidateImplementationDefault(AbstractFramebuffer& self, GLsizei count, const GLenum* attachments);
+        #ifndef MAGNUM_TARGET_WEBGL
+        static void MAGNUM_GL_LOCAL invalidateImplementationNVidiaDrawFramebuffer(AbstractFramebuffer& self, GLsizei count, const GLenum* attachments);
+        #endif
         #ifndef MAGNUM_TARGET_GLES
         static void MAGNUM_GL_LOCAL invalidateImplementationDSA(AbstractFramebuffer& self, GLsizei count, const GLenum* attachments);
+        #endif
         #endif
 
         #ifndef MAGNUM_TARGET_GLES2
         static void MAGNUM_GL_LOCAL invalidateImplementationNoOp(AbstractFramebuffer& self, GLsizei, const GLenum*, const Range2Di&);
         static void MAGNUM_GL_LOCAL invalidateImplementationDefault(AbstractFramebuffer& self, GLsizei count, const GLenum* attachments, const Range2Di& rectangle);
+        #ifndef MAGNUM_TARGET_WEBGL
+        static void MAGNUM_GL_LOCAL invalidateImplementationNVidiaDrawFramebuffer(AbstractFramebuffer& self, GLsizei count, const GLenum* attachments, const Range2Di& rectangle);
+        #endif
         #ifndef MAGNUM_TARGET_GLES
         static void MAGNUM_GL_LOCAL invalidateImplementationDSA(AbstractFramebuffer& self, GLsizei count, const GLenum* attachments, const Range2Di& rectangle);
         #endif

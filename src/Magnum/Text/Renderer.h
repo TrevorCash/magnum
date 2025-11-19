@@ -541,7 +541,10 @@ class MAGNUM_TEXT_EXPORT RendererCore {
          * Splits @p text into individual lines and shapes each with given
          * @p shaper. Places and aligns the text according to @ref cursor(),
          * @ref alignment() and @ref layoutDirection(), continuing from the
-         * state left after the previous @ref add(), if any.
+         * state left after the previous @ref add(), if any. Expects that
+         * @p shaper font is present in @ref glyphCache(), either added
+         * explicitly via @ref AbstractGlyphCache::addFont() or through
+         * @ref AbstractFont::fillGlyphCache().
          *
          * After calling this function, @ref isRendering() returns
          * @cpp true @ce, @ref renderingGlyphCount() and @ref renderingRunCount()
@@ -565,6 +568,7 @@ class MAGNUM_TEXT_EXPORT RendererCore {
          * overload to pass a string as a whole.
          *
          * The function uses @ref AbstractShaper::shape(),
+         * @ref AbstractGlyphCache::glyphIdsInto(),
          * @ref renderLineGlyphPositionsInto(), @ref alignRenderedLine() and
          * @ref glyphQuadBounds() internally, see their documentation for more
          * information.
@@ -780,10 +784,24 @@ glyph quads don't cut into each other. Assuming the drawing is performed in a
 below sets up the drawing that the font pixel size matches the window pixels by
 specifying @ref Platform::Sdl2Application::windowSize()  "Platform::*Application::windowSize()"
 as the projection size, and it appears in the center of the window. With
-@ref GlyphCacheArrayGL or @ref DistanceFieldGlyphCacheGL the drawing setup is
-slightly different, see their documentation for examples.
+@ref GlyphCacheArrayGL, @ref DistanceFieldGlyphCacheGL or
+@ref DistanceFieldGlyphCacheArrayGL the drawing setup is slightly different,
+see their documentation for examples.
 
 @snippet Text-gl.cpp Renderer-usage-draw
+
+The text is rendered with 2D positions but you can draw it with a 3D shader if
+you want perspective projection applied to it --- the third position coordinate
+will be implicitly @cpp 0.0f @ce in that case:
+
+@snippet Text-gl.cpp Renderer-usage-draw-3d
+
+However, if you want to place the text into 3D space but want it to always face
+the camera and be of the same size regardless of depth, use a 2D shader and
+apply the perspective projection to the 3D position it's being rendered at,
+turning it into a 2D screen-space position:
+
+@snippet Text-gl.cpp Renderer-usage-draw-3d-screen-space
 
 If you use just the base @ref Renderer, the rendered index and vertex data are
 exposed through @ref indices(), @ref vertexPositions() and
@@ -921,10 +939,11 @@ The second approach, with text size being relative to the window size, is for
 cases where the text is meant to match surrounding art, such as in a game menu.
 In this case the projection size is usually something arbitrary that doesn't
 match window pixels, and the text point size then has to be relative to that.
-For this use case a @ref DistanceFieldGlyphCacheGL is the better match, as it
-can provide text at different sizes without the scaling causing blurriness or
-aliased edges. See its documentation for details about picking the right font
-size and other parameters for best results.
+For this use case a @ref DistanceFieldGlyphCacheGL /
+@ref DistanceFieldGlyphCacheArrayGL is the better match, as it can provide text
+at different sizes without the scaling causing blurriness or aliased edges. See
+its documentation for details about picking the right font size and other
+parameters for best results.
 
 @subsection Text-Renderer-usage-font-size-dpi DPI awareness
 
@@ -1196,13 +1215,18 @@ class MAGNUM_TEXT_EXPORT Renderer: public RendererCore {
          * @brief Set index type
          * @return Reference to self (for method chaining)
          *
-         * Sets the smallest possible index type to be used. Initially
+         * Expects that rendering is currently not in progress. Sets the
+         * smallest possible index type to be used. Initially
          * @ref MeshIndexType::UnsignedByte, a larger type is automatically
          * switched to once @ref glyphCapacity() exceeds @cpp 64 @ce and
          * @cpp 16384 @ce glyphs. Set to a larger type if you want it to be
          * used even if the glyph capacity is smaller. Setting it back to a
          * smaller type afterwards uses the type only if the glyph capacity
          * allows it.
+         *
+         * Note that the @ref RendererGL subclass changes the default index
+         * type to @ref MeshIndexType::UnsignedShort, as use of 8-bit indices
+         * is discouraged on contemporary GPUs.
          */
         Renderer& setIndexType(MeshIndexType atLeast);
 

@@ -67,7 +67,7 @@
 #ifdef EXPLICIT_UNIFORM_LOCATION
 layout(location = 0)
 #endif
-uniform lowp vec2 viewportSize; /* defaults to zero */
+uniform highp vec2 viewportSize; /* defaults to zero */
 
 #ifndef UNIFORM_BUFFERS
 #ifdef EXPLICIT_UNIFORM_LOCATION
@@ -302,7 +302,7 @@ highp vec2 expandLineVertex(
     in mediump const float width,
     in mediump const float smoothness,
     in highp const float miterLimit,
-    in lowp const vec2 viewportSize,
+    in highp const vec2 viewportSize,
     out highp vec2 centerDistanceSigned,
     out highp float halfSegmentLength,
     out highp float hasCap);

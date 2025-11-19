@@ -73,7 +73,8 @@ class DistanceFieldShader: public GL::AbstractShaderProgram {
         /* ES2 on iOS (apparently independent on the device) has only 8 texture
            units, so be careful to not step over that. ES3 on the same has 16.
            Not using the default (0) because this shader is quite specific.
-           Unit 6 is used by Shaders::Vector and Shaders::DistanceFieldVector. */
+           Unit 6 is used by Shaders::VectorGL and
+           Shaders::DistanceFieldVectorGL. */
         enum: Int { TextureUnit = 7 };
 
         Int _imageSizeInvertedUniform{0};
@@ -81,9 +82,7 @@ class DistanceFieldShader: public GL::AbstractShaderProgram {
 
 DistanceFieldShader::DistanceFieldShader(const UnsignedInt radius) {
     #ifdef MAGNUM_BUILD_STATIC
-    /* Import resources on static build, if not already */
-    if(!Utility::Resource::hasGroup("MagnumTextureTools"_s))
-        importTextureToolResources();
+    importTextureToolResources();
     #endif
     Utility::Resource rs("MagnumTextureTools"_s);
 
@@ -142,19 +141,19 @@ DistanceFieldShader::DistanceFieldShader(const UnsignedInt radius) {
 }
 
 struct DistanceFieldGL::State {
-    explicit State(UnsignedInt radius): shader{radius}, radius{radius} {}
+    explicit State(UnsignedInt radius);
 
     DistanceFieldShader shader;
     UnsignedInt radius;
     GL::Mesh mesh;
 };
 
-DistanceFieldGL::DistanceFieldGL(const UnsignedInt radius): _state{new State{radius}} {
+DistanceFieldGL::State::State(const UnsignedInt radius): shader{radius}, radius{radius} {
     #ifndef MAGNUM_TARGET_GLES
     MAGNUM_ASSERT_GL_EXTENSION_SUPPORTED(GL::Extensions::ARB::framebuffer_object);
     #endif
 
-    _state->mesh.setPrimitive(GL::MeshPrimitive::Triangles)
+    mesh.setPrimitive(GL::MeshPrimitive::Triangles)
         .setCount(3);
 
     #ifndef MAGNUM_TARGET_GLES2
@@ -166,9 +165,11 @@ DistanceFieldGL::DistanceFieldGL(const UnsignedInt radius): _state{new State{rad
             {-1.0f, -3.0f},
             { 3.0f,  1.0f}
         };
-        _state->mesh.addVertexBuffer(GL::Buffer{triangle}, 0, DistanceFieldShader::Position());
+        mesh.addVertexBuffer(GL::Buffer{triangle}, 0, DistanceFieldShader::Position());
     }
 }
+
+DistanceFieldGL::DistanceFieldGL(UnsignedInt radius): _state{InPlaceInit, radius} {}
 
 DistanceFieldGL::DistanceFieldGL(NoCreateT) noexcept {}
 
@@ -180,15 +181,13 @@ DistanceFieldGL& DistanceFieldGL::operator=(DistanceFieldGL&&) noexcept = defaul
 
 UnsignedInt DistanceFieldGL::radius() const { return _state->radius; }
 
-void DistanceFieldGL::operator()(GL::Texture2D& input, GL::Framebuffer& output, const Range2Di& rectangle, const Vector2i&
-    #ifdef MAGNUM_TARGET_GLES
-    imageSize
-    #endif
-) {
+void DistanceFieldGL::operator()(GL::Texture2D& input, GL::Framebuffer& output, const Range2Di& rectangle, const Vector2i& imageSize) {
     /** @todo Disable depth test, blending and then enable it back (if was previously) */
 
+    Vector2i imageSizeToUse = imageSize;
     #ifndef MAGNUM_TARGET_GLES
-    Vector2i imageSize = input.imageSize(0);
+    if(imageSizeToUse.isZero())
+        imageSizeToUse = input.imageSize(0);
     #endif
 
     CORRADE_ASSERT(output.checkStatus(GL::FramebufferTarget::Draw) == GL::Framebuffer::Status::Complete,
@@ -197,9 +196,9 @@ void DistanceFieldGL::operator()(GL::Texture2D& input, GL::Framebuffer& output, 
     /* The shader assumes that the ratio between the output and input is a
        multiple of 2, causing output pixel *centers* to be aligned with input
        pixel *edges* */
-    CORRADE_ASSERT(imageSize % rectangle.size() == Vector2i{0} &&
-                   (imageSize/rectangle.size()) % 2 == Vector2i{0},
-        "TextureTools::DistanceFieldGL: expected input and output size ratio to be a multiple of 2, got" << Debug::packed << imageSize << "and" << Debug::packed << rectangle.size(), );
+    CORRADE_ASSERT(imageSizeToUse % rectangle.size() == Vector2i{0} &&
+                   (imageSizeToUse/rectangle.size()) % 2 == Vector2i{0},
+        "TextureTools::DistanceFieldGL: expected input and output size ratio to be a multiple of 2, got" << Debug::packed << imageSizeToUse << "and" << Debug::packed << rectangle.size(), );
 
     /* Save existing viewport to restore it back after */
     const Range2Di previousViewport = output.viewport();
@@ -210,7 +209,7 @@ void DistanceFieldGL::operator()(GL::Texture2D& input, GL::Framebuffer& output, 
 
     _state->shader
         .bindTexture(input)
-        .setImageSizeInverted(1.0f/Vector2(imageSize))
+        .setImageSizeInverted(1.0f/Vector2{imageSizeToUse})
         .draw(_state->mesh);
 
     /* Restore the previous viewport */
@@ -223,25 +222,32 @@ void DistanceFieldGL::operator()(GL::Texture2D& input, GL::Framebuffer& output, 
 }
 #endif
 
-void DistanceFieldGL::operator()(GL::Texture2D& input, GL::Texture2D& output, const Range2Di& rectangle, const Vector2i&
-    #ifdef MAGNUM_TARGET_GLES
-    imageSize
-    #endif
-) {
+void DistanceFieldGL::operator()(GL::Texture2D& input, GL::Texture2D& output, const Range2Di& rectangle, const Vector2i& imageSize) {
     GL::Framebuffer framebuffer{rectangle};
     framebuffer.attachTexture(GL::Framebuffer::ColorAttachment(0), output, 0);
 
-    operator()(input, framebuffer, rectangle
-        #ifdef MAGNUM_TARGET_GLES
-        , imageSize
-        #endif
-        );
+    operator()(input, framebuffer, rectangle, imageSize);
 }
 
 #ifndef MAGNUM_TARGET_GLES
 void DistanceFieldGL::operator()(GL::Texture2D& input, GL::Texture2D& output, const Range2Di& rectangle) {
     return operator()(input, output, rectangle, {});
 }
+#endif
+
+#ifndef MAGNUM_TARGET_GLES2
+void DistanceFieldGL::operator()(GL::Texture2D& input, GL::Texture2DArray& output, const Int layer, const Range2Di& rectangle, const Vector2i& imageSize) {
+    GL::Framebuffer framebuffer{rectangle};
+    framebuffer.attachTextureLayer(GL::Framebuffer::ColorAttachment{0}, output, 0, layer);
+
+    operator()(input, framebuffer, rectangle, imageSize);
+}
+
+#ifndef MAGNUM_TARGET_GLES
+void DistanceFieldGL::operator()(GL::Texture2D& input, GL::Texture2DArray& output, const Int layer, const Range2Di& rectangle) {
+    return operator()(input, output, layer, rectangle, {});
+}
+#endif
 #endif
 
 }}

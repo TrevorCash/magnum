@@ -46,7 +46,7 @@ struct DualTest: TestSuite::Tester {
     void constructConversion();
     void constructCopy();
 
-    void data();
+    void access();
 
     void compare();
 
@@ -70,6 +70,8 @@ struct DualTest: TestSuite::Tester {
     void debug();
 };
 
+using namespace Literals;
+
 /* What's a typedef and not a using differs from the typedefs in root Magnum
    namespace, or is not present there at all */
 typedef Math::Dual<Float> Dual;
@@ -79,8 +81,6 @@ using Magnum::Deg;
 using Magnum::Rad;
 using Magnum::Constants;
 
-using namespace Literals;
-
 DualTest::DualTest() {
     addTests({&DualTest::construct,
               &DualTest::constructDefault,
@@ -89,7 +89,7 @@ DualTest::DualTest() {
               &DualTest::constructConversion,
               &DualTest::constructCopy,
 
-              &DualTest::data,
+              &DualTest::access,
 
               &DualTest::compare,
 
@@ -199,7 +199,7 @@ void DualTest::constructCopy() {
     CORRADE_VERIFY(std::is_nothrow_copy_assignable<Dual>::value);
 }
 
-void DualTest::data() {
+void DualTest::access() {
     constexpr Dual ca{1.5f, -3.5f};
     constexpr Float real = ca.real();
     constexpr Float dual = ca.dual();
@@ -323,11 +323,11 @@ template<class T> class BasicDualVec2: public Math::Dual<Math::Vector2<T>> {
     public:
         template<class ...U> constexpr BasicDualVec2(U&&... args): Math::Dual<Math::Vector2<T>>{args...} {}
 
-        MAGNUM_DUAL_SUBCLASS_IMPLEMENTATION(BasicDualVec2, Math::Vector2, T)
-        MAGNUM_DUAL_SUBCLASS_MULTIPLICATION_IMPLEMENTATION(BasicDualVec2, Math::Vector2)
+        _MAGNUM_DUAL_SUBCLASS_IMPLEMENTATION(BasicDualVec2, Math::Vector2, T)
+        _MAGNUM_DUAL_SUBCLASS_MULTIPLICATION_IMPLEMENTATION(BasicDualVec2, Math::Vector2)
 };
 
-MAGNUM_DUAL_OPERATOR_IMPLEMENTATION(BasicDualVec2, Math::Vector2, T)
+_MAGNUM_DUAL_OPERATOR_IMPLEMENTATION(BasicDualVec2, Math::Vector2, T)
 
 typedef BasicDualVec2<Float> DualVec2;
 

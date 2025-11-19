@@ -6,6 +6,7 @@
     Copyright © 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019,
                 2020, 2021, 2022, 2023, 2024, 2025
               Vladimír Vondruš <mosra@centrum.cz>
+    Copyright © 2022 Stanislaw Halik <sthalik@misaki.pl>
 
     Permission is hereby granted, free of charge, to any person obtaining a
     copy of this software and associated documentation files (the "Software"),
@@ -141,7 +142,7 @@ template<class T> class Vector4: public Vector<4, T> {
          *
          * @see @ref r()
          */
-        T& x() { return Vector<4, T>::_data[0]; }
+        CORRADE_CONSTEXPR14 T& x() { return Vector<4, T>::_data[0]; }
         /** @overload */
         constexpr const T& x() const { return Vector<4, T>::_data[0]; }
 
@@ -150,7 +151,7 @@ template<class T> class Vector4: public Vector<4, T> {
          *
          * @see @ref g()
          */
-        T& y() { return Vector<4, T>::_data[1]; }
+        CORRADE_CONSTEXPR14 T& y() { return Vector<4, T>::_data[1]; }
         /** @overload */
         constexpr const T& y() const { return Vector<4, T>::_data[1]; }
 
@@ -159,7 +160,7 @@ template<class T> class Vector4: public Vector<4, T> {
          *
          * @see @ref b()
          */
-        T& z() { return Vector<4, T>::_data[2]; }
+        CORRADE_CONSTEXPR14 T& z() { return Vector<4, T>::_data[2]; }
         /** @overload */
         constexpr const T& z() const { return Vector<4, T>::_data[2]; }
 
@@ -168,7 +169,7 @@ template<class T> class Vector4: public Vector<4, T> {
          *
          * @see @ref a()
          */
-        T& w() { return Vector<4, T>::_data[3]; }
+        CORRADE_CONSTEXPR14 T& w() { return Vector<4, T>::_data[3]; }
         /** @overload */
         constexpr const T& w() const { return Vector<4, T>::_data[3]; }
 
@@ -177,7 +178,7 @@ template<class T> class Vector4: public Vector<4, T> {
          *
          * Equivalent to @ref x().
          */
-        T& r() { return Vector<4, T>::_data[0]; }
+        CORRADE_CONSTEXPR14 T& r() { return Vector<4, T>::_data[0]; }
         /** @overload */
         constexpr const T& r() const { return Vector<4, T>::_data[0]; }
 
@@ -186,7 +187,7 @@ template<class T> class Vector4: public Vector<4, T> {
          *
          * Equivalent to @ref y().
          */
-        T& g() { return Vector<4, T>::_data[1]; }
+        CORRADE_CONSTEXPR14 T& g() { return Vector<4, T>::_data[1]; }
         /** @overload */
         constexpr const T& g() const { return Vector<4, T>::_data[1]; }
 
@@ -195,7 +196,7 @@ template<class T> class Vector4: public Vector<4, T> {
          *
          * Equivalent to @ref z().
          */
-        T& b() { return Vector<4, T>::_data[2]; }
+        CORRADE_CONSTEXPR14 T& b() { return Vector<4, T>::_data[2]; }
         /** @overload */
         constexpr const T& b() const { return Vector<4, T>::_data[2]; }
 
@@ -204,7 +205,7 @@ template<class T> class Vector4: public Vector<4, T> {
          *
          * Equivalent to @ref w().
          */
-        T& a() { return Vector<4, T>::_data[3]; }
+        CORRADE_CONSTEXPR14 T& a() { return Vector<4, T>::_data[3]; }
         /** @overload */
         constexpr const T& a() const { return Vector<4, T>::_data[3]; }
 
@@ -258,11 +259,11 @@ template<class T> class Vector4: public Vector<4, T> {
             return {Vector<4, T>::_data[0], Vector<4, T>::_data[1]};
         }
 
-        MAGNUM_VECTOR_SUBCLASS_IMPLEMENTATION(4, Vector4)
+        _MAGNUM_VECTOR_SUBCLASS_IMPLEMENTATION(4, Vector4)
 };
 
 #ifdef CORRADE_MSVC2015_COMPATIBILITY
-MAGNUM_VECTORn_OPERATOR_IMPLEMENTATION(4, Vector4)
+_MAGNUM_VECTORn_OPERATOR_IMPLEMENTATION(4, Vector4)
 #endif
 
 /** @relatesalso Vector4

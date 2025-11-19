@@ -38,11 +38,13 @@ struct VectorTest: TestSuite::Tester {
 
     void drawUniformConstructDefault();
     void drawUniformConstructNoInit();
+    void drawUniformConstructCopy();
     void drawUniformSetters();
     void drawUniformMaterialIdPacking();
 
     void materialUniformConstructDefault();
     void materialUniformConstructNoInit();
+    void materialUniformConstructCopy();
     void materialUniformSetters();
 };
 
@@ -52,11 +54,13 @@ VectorTest::VectorTest() {
 
               &VectorTest::drawUniformConstructDefault,
               &VectorTest::drawUniformConstructNoInit,
+              &VectorTest::drawUniformConstructCopy,
               &VectorTest::drawUniformSetters,
               &VectorTest::drawUniformMaterialIdPacking,
 
               &VectorTest::materialUniformConstructDefault,
               &VectorTest::materialUniformConstructNoInit,
+              &VectorTest::materialUniformConstructCopy,
               &VectorTest::materialUniformSetters});
 }
 
@@ -124,6 +128,20 @@ void VectorTest::drawUniformConstructNoInit() {
     CORRADE_VERIFY(!std::is_convertible<NoInitT, VectorDrawUniform>::value);
 }
 
+void VectorTest::drawUniformConstructCopy() {
+    /* Testing only some fields, should be enough */
+    VectorDrawUniform a;
+    a.materialId = 5;
+
+    VectorDrawUniform b = a;
+    CORRADE_COMPARE(b.materialId, 5);
+
+    #ifndef CORRADE_NO_STD_IS_TRIVIALLY_TRAITS
+    CORRADE_VERIFY(std::is_trivially_copy_constructible<VectorDrawUniform>::value);
+    CORRADE_VERIFY(std::is_trivially_copy_assignable<VectorDrawUniform>::value);
+    #endif
+}
+
 void VectorTest::drawUniformSetters() {
     VectorDrawUniform a;
     a.setMaterialId(5);
@@ -164,7 +182,7 @@ void VectorTest::materialUniformConstructNoInit() {
     /* Testing only some fields, should be enough */
     VectorMaterialUniform a;
     a.color = 0x354565fc_rgbaf;
-    a.backgroundColor = 0x98769facb_rgbaf;
+    a.backgroundColor = 0x98769fac_rgbaf;
 
     new(&a) VectorMaterialUniform{NoInit};
     {
@@ -175,7 +193,7 @@ void VectorTest::materialUniformConstructNoInit() {
         CORRADE_EXPECT_FAIL("GCC 6.1+ misoptimizes and overwrites the value.");
         #endif
         CORRADE_COMPARE(a.color, 0x354565fc_rgbaf);
-        CORRADE_COMPARE(a.backgroundColor, 0x98769facb_rgbaf);
+        CORRADE_COMPARE(a.backgroundColor, 0x98769fac_rgbaf);
     }
 
     CORRADE_VERIFY(std::is_nothrow_constructible<VectorMaterialUniform, NoInitT>::value);
@@ -184,12 +202,28 @@ void VectorTest::materialUniformConstructNoInit() {
     CORRADE_VERIFY(!std::is_convertible<NoInitT, VectorMaterialUniform>::value);
 }
 
+void VectorTest::materialUniformConstructCopy() {
+    /* Testing only some fields, should be enough */
+    VectorMaterialUniform a;
+    a.color = 0x354565fc_rgbaf;
+    a.backgroundColor = 0x98769fac_rgbaf;
+
+    VectorMaterialUniform b = a;
+    CORRADE_COMPARE(b.color, 0x354565fc_rgbaf);
+    CORRADE_COMPARE(b.backgroundColor, 0x98769fac_rgbaf);
+
+    #ifndef CORRADE_NO_STD_IS_TRIVIALLY_TRAITS
+    CORRADE_VERIFY(std::is_trivially_copy_constructible<VectorMaterialUniform>::value);
+    CORRADE_VERIFY(std::is_trivially_copy_assignable<VectorMaterialUniform>::value);
+    #endif
+}
+
 void VectorTest::materialUniformSetters() {
     VectorMaterialUniform a;
     a.setColor(0x354565fc_rgbaf)
-     .setBackgroundColor(0x98769facb_rgbaf);
+     .setBackgroundColor(0x98769fac_rgbaf);
     CORRADE_COMPARE(a.color, 0x354565fc_rgbaf);
-    CORRADE_COMPARE(a.backgroundColor, 0x98769facb_rgbaf);
+    CORRADE_COMPARE(a.backgroundColor, 0x98769fac_rgbaf);
 }
 
 }}}}

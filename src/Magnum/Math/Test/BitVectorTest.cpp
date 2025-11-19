@@ -65,7 +65,7 @@ struct BitVectorTest: TestSuite::Tester {
     void constructCopy();
     void convert();
 
-    void data();
+    void access();
 
     void compare();
     void compareUndefined();
@@ -87,6 +87,8 @@ static_assert(BitVector<15>::DataSize == 2, "Improper DataSize");
 static_assert(BitVector<16>::DataSize == 2, "Improper DataSize");
 static_assert(BitVector<17>::DataSize == 3, "Improper DataSize");
 
+/* What's a typedef and not a using differs from the typedefs in root Magnum
+   namespace, or is not present there at all */
 typedef Math::BitVector<19> BitVector19;
 
 BitVectorTest::BitVectorTest() {
@@ -98,7 +100,7 @@ BitVectorTest::BitVectorTest() {
               &BitVectorTest::constructCopy,
               &BitVectorTest::convert,
 
-              &BitVectorTest::data,
+              &BitVectorTest::access,
 
               &BitVectorTest::compare,
               &BitVectorTest::compareUndefined,
@@ -206,7 +208,7 @@ void BitVectorTest::convert() {
     CORRADE_VERIFY(!std::is_convertible<BitVector<3>, BVec3>::value);
 }
 
-void BitVectorTest::data() {
+void BitVectorTest::access() {
     /* 0b00001000, 0b00000011, 0b100 */
     constexpr BitVector19 ca(0x08, 0x03, 0x04);
 
